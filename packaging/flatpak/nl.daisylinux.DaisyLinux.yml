@@ -1,0 +1,55 @@
+app-id: nl.daisylinux.DaisyLinux
+runtime: org.kde.Platform
+runtime-version: '6.10'
+sdk: org.kde.Sdk
+command: daisyplayer
+finish-args:
+  - --share=network
+  - --share=ipc
+  - --socket=wayland
+  - --socket=fallback-x11
+  - --socket=pulseaudio
+  - --device=dri
+  - --filesystem=xdg-download
+  - --filesystem=/media:ro
+  - --filesystem=/run/media:ro
+modules:
+  - name: libarchive
+    buildsystem: cmake-ninja
+    config-opts:
+      - -DCMAKE_BUILD_TYPE=Release
+      - -DENABLE_TEST=OFF
+      - -DENABLE_CPIO=OFF
+      - -DENABLE_TAR=OFF
+      - -DENABLE_CAT=OFF
+      - -DENABLE_UNZIP=OFF
+      - -DENABLE_OPENSSL=OFF
+    sources:
+      - type: archive
+        url: https://github.com/libarchive/libarchive/releases/download/v3.8.5/libarchive-3.8.5.tar.xz
+        sha256: d68068e74beee3a0ec0dd04aee9037d5757fcc651591a6dcf1b6d542fb15a703
+  - name: ffmpeg
+    config-opts:
+      - --prefix=/app
+      - --disable-programs
+      - --disable-doc
+      - --disable-debug
+      - --disable-static
+      - --enable-shared
+      - --disable-avdevice
+      - --disable-postproc
+      - --disable-x86asm
+    sources:
+      - type: archive
+        url: https://ffmpeg.org/releases/ffmpeg-8.0.1.tar.xz
+        sha256: 05ee0b03119b45c0bdb4df654b96802e909e0a752f72e4fe3794f487229e5a41
+  - name: daisyplayer
+    buildsystem: cmake-ninja
+    builddir: true
+    config-opts:
+      - -DCMAKE_BUILD_TYPE=Release
+      - -DDAISY_BUILD_TESTS=OFF
+      - -DDAISY_BUILD_GUI=ON
+    sources:
+      - type: dir
+        path: ../..

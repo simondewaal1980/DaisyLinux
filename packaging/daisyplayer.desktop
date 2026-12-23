@@ -1,0 +1,13 @@
+[Desktop Entry]
+Type=Application
+Version=1.0
+Name=DaisyLinux
+GenericName=DAISY 2.02-speler
+Comment=Toegankelijke offline speler voor DAISY 2.02-boeken
+Exec=daisyplayer %F
+Icon=daisyplayer
+Terminal=false
+Categories=AudioVideo;Audio;Player;Accessibility;
+MimeType=application/x-daisy2;application/zip;inode/directory;
+Keywords=DAISY;audio;boek;toegankelijk;schermlezer;
+StartupNotify=true

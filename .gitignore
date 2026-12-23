@@ -1,0 +1,25 @@
+# Build directories
+/build/
+/build-*/
+/cmake-build-*/
+/dist/
+/.cache/
+/compile_commands.json
+
+# Local environment workarounds (not part of the project sources)
+/.local-deps/
+/tmp/
+
+# Qt / IDE
+*.user
+*.autosave
+*.o
+*.a
+*.so
+CMakeLists.txt.user
+.qtcreator/
+
+# Test output
+/Testing/
+*.gcda
+*.gcno

@@ -1,0 +1,32 @@
+#!/bin/sh
+# AppRun voor de DaisyLinux-AppImage.
+# Wordt door de AppImage-runtime aangeroepen met APPDIR ingesteld; bij het
+# uitpakken of handmatig starten wordt de map afgeleid van dit script.
+set -eu
+
+if [ -z "${APPDIR:-}" ]; then
+    APPDIR=$(CDPATH= cd -- "$(dirname -- "$(readlink -f -- "$0")")" && pwd)
+    export APPDIR
+fi
+
+# Gebruik altijd de meegeleverde Qt-, FFmpeg- en libarchive-bibliotheken.
+LD_LIBRARY_PATH="$APPDIR/usr/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+export LD_LIBRARY_PATH
+
+# Qt-plugins, -vertalingen en WebEngine-hulpmiddelen uitsluitend uit de AppImage.
+QT_PLUGIN_PATH="$APPDIR/usr/plugins"
+QT_QPA_PLATFORM_PLUGIN_PATH="$APPDIR/usr/plugins/platforms"
+QTWEBENGINEPROCESS_PATH="$APPDIR/usr/libexec/QtWebEngineProcess"
+QTWEBENGINE_RESOURCES_PATH="$APPDIR/usr/resources"
+QTWEBENGINE_LOCALES_PATH="$APPDIR/usr/translations/qtwebengine_locales"
+export QT_PLUGIN_PATH QT_QPA_PLATFORM_PLUGIN_PATH
+export QTWEBENGINEPROCESS_PATH QTWEBENGINE_RESOURCES_PATH QTWEBENGINE_LOCALES_PATH
+
+# Zorg dat desktopintegratie (pictogram, mimetypes) uit de AppImage komt.
+case ":${XDG_DATA_DIRS:-}:" in
+    *":$APPDIR/usr/share:"*) ;;
+    *) XDG_DATA_DIRS="$APPDIR/usr/share:${XDG_DATA_DIRS:-/usr/local/share:/usr/share}" ;;
+esac
+export XDG_DATA_DIRS
+
+exec "$APPDIR/usr/bin/daisyplayer" "$@"
