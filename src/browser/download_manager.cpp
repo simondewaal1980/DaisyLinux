@@ -160,21 +160,27 @@ void DownloadManager::updateProgress(const QString &jobId, qint64 received, qint
     if (it->receivedBytes > maxDownloadBytes(it->purpose)) {
         const QString msg = QStringLiteral("Download is te groot (limiet %1 MB).")
                                 .arg(maxDownloadBytes(it->purpose) / (1024 * 1024));
-        QNetworkReply *reply = replies_.value(jobId, nullptr);
-        if (reply)
-            reply->abort();
-        emit cancelRequested(jobId);
+        const DownloadPurpose purpose = it->purpose;
+        const QString stagingDir = it->stagingDir;
         it->state = DownloadState::Failed;
         it->error = msg;
         it->message = msg;
-        if (files_.contains(jobId)) {
-            files_.value(jobId)->close();
-            delete files_.take(jobId);
+        if (QNetworkReply *reply = replies_.take(jobId)) {
+            reply->disconnect(this);
+            reply->abort();
+            reply->deleteLater();
         }
-        removeJobDirSafe(it->stagingDir);
+        if (QFile *f = files_.take(jobId)) {
+            f->close();
+            delete f;
+        }
+        removeJobDirSafe(stagingDir);
+        // State is already Failed, so a synchronous cancel callback cannot
+        // re-enter finishDownload() and emit duplicate completion signals.
+        emit cancelRequested(jobId);
         emit jobChanged(jobId);
         emit completed(jobId);
-        if (it->purpose == DownloadPurpose::Book)
+        if (purpose == DownloadPurpose::Book)
             emit bookImportFinished(jobId, false, msg, QString());
         return;
     }
@@ -195,6 +201,10 @@ QString DownloadManager::startDownload(const QUrl &url, const QString &suggested
                      QNetworkRequest::NoLessSafeRedirectPolicy);
     req.setHeader(QNetworkRequest::UserAgentHeader, QStringLiteral("DaisyLinux/0.1"));
     QNetworkReply *reply = nam_->get(req);
+    if (!reply) {
+        failJob(id, QStringLiteral("netwerkverzoek kon niet worden gestart"));
+        return id;
+    }
     QFile *file = new QFile(it->stagingPath);
     if (!file->open(QIODevice::WriteOnly | QIODevice::Truncate)) {
         delete file;
@@ -211,7 +221,12 @@ QString DownloadManager::startDownload(const QUrl &url, const QString &suggested
             return;
         const QByteArray chunk = reply->readAll();
         if (file->write(chunk) != chunk.size()) {
+            // Detach first so abort() cannot synchronously run the finished
+            // handler while we still own the staging file cleanup in failJob().
+            replies_.remove(id);
+            reply->disconnect(this);
             reply->abort();
+            reply->deleteLater();
             failJob(id, QStringLiteral("schrijffout tijdens download"));
         }
     });
@@ -246,6 +261,8 @@ void DownloadManager::failJob(const QString &jobId, const QString &message, bool
         return;
     if (it->state != DownloadState::Active)
         return;
+    const DownloadPurpose purpose = it->purpose;
+    const QString stagingDir = it->stagingDir;
     if (QNetworkReply *reply = replies_.take(jobId)) {
         reply->disconnect(this);
         reply->abort();
@@ -263,11 +280,12 @@ void DownloadManager::failJob(const QString &jobId, const QString &message, bool
         if (keepAsRegularFile(*it, &msg))
             it->message = msg;
     }
-    removeJobDirSafe(it->stagingDir);
+    const QString finalMessage = it->message;
+    removeJobDirSafe(stagingDir);
     emit jobChanged(jobId);
     emit completed(jobId);
-    if (it->purpose == DownloadPurpose::Book)
-        emit bookImportFinished(jobId, false, it->message, QString());
+    if (purpose == DownloadPurpose::Book)
+        emit bookImportFinished(jobId, false, finalMessage, QString());
 }
 
 bool DownloadManager::keepAsRegularFile(DownloadJob &job, QString *message)
@@ -304,6 +322,10 @@ void DownloadManager::cancelDownload(const QString &jobId)
     if (it == jobs_.end() || it->state != DownloadState::Active)
         return;
     const QString stagingDir = it->stagingDir;
+    // Mark cancelled before signalling so synchronous WebEngine/network cancel
+    // callbacks cannot re-enter finishDownload() and emit duplicate events.
+    it->state = DownloadState::Cancelled;
+    it->message = QStringLiteral("Download geannuleerd.");
     if (QNetworkReply *reply = replies_.take(jobId)) {
         reply->disconnect(this);
         reply->abort();
@@ -314,11 +336,6 @@ void DownloadManager::cancelDownload(const QString &jobId)
         delete f;
     }
     emit cancelRequested(jobId);
-    it = jobs_.find(jobId);
-    if (it == jobs_.end())
-        return;
-    it->state = DownloadState::Cancelled;
-    it->message = QStringLiteral("Download geannuleerd.");
     removeJobDirSafe(stagingDir);
     emit jobChanged(jobId);
     emit completed(jobId);
@@ -337,30 +354,37 @@ void DownloadManager::finishDownload(const QString &jobId, bool success, const Q
     }
     if (QNetworkReply *reply = replies_.take(jobId)) {
         reply->disconnect(this);
+        reply->abort();
         reply->deleteLater();
     }
     if (!success) {
+        const DownloadPurpose purpose = it->purpose;
+        const QString stagingDir = it->stagingDir;
         it->state = DownloadState::Failed;
         it->error = error.isEmpty() ? QStringLiteral("download mislukt") : error;
         it->message = it->error;
-        removeJobDirSafe(it->stagingDir);
+        const QString finalMessage = it->message;
+        removeJobDirSafe(stagingDir);
         emit jobChanged(jobId);
         emit completed(jobId);
-        if (it->purpose == DownloadPurpose::Book)
-            emit bookImportFinished(jobId, false, it->message, QString());
+        if (purpose == DownloadPurpose::Book)
+            emit bookImportFinished(jobId, false, finalMessage, QString());
         return;
     }
 
     const QFileInfo fi(it->stagingPath);
     if (!fi.exists() || fi.size() <= 0) {
+        const DownloadPurpose purpose = it->purpose;
+        const QString stagingDir = it->stagingDir;
         it->state = DownloadState::Failed;
         it->error = QStringLiteral("download leverde geen bruikbaar bestand op");
         it->message = it->error;
-        removeJobDirSafe(it->stagingDir);
+        const QString finalMessage = it->message;
+        removeJobDirSafe(stagingDir);
         emit jobChanged(jobId);
         emit completed(jobId);
-        if (it->purpose == DownloadPurpose::Book)
-            emit bookImportFinished(jobId, false, it->message, QString());
+        if (purpose == DownloadPurpose::Book)
+            emit bookImportFinished(jobId, false, finalMessage, QString());
         return;
     }
     if (it->receivedBytes == 0)
@@ -369,13 +393,15 @@ void DownloadManager::finishDownload(const QString &jobId, bool success, const Q
         it->totalBytes = fi.size();
 
     if (it->purpose == DownloadPurpose::Cover) {
+        const QString stagingDir = it->stagingDir;
+        const QString stagingPath = it->stagingPath;
         QImage img;
         QString err;
-        if (!covers_ || !CoverManager::loadValidatedImage(it->stagingPath, &img, &err)) {
+        if (!covers_ || !CoverManager::loadValidatedImage(stagingPath, &img, &err)) {
             it->state = DownloadState::Failed;
             it->error = QStringLiteral("Geen geldige afbeelding (alleen JPEG, PNG of WebP): %1").arg(err);
             it->message = it->error;
-            removeJobDirSafe(it->stagingDir);
+            removeJobDirSafe(stagingDir);
             emit jobChanged(jobId);
             emit completed(jobId);
             return;
@@ -383,7 +409,7 @@ void DownloadManager::finishDownload(const QString &jobId, bool success, const Q
         it->state = DownloadState::Completed;
         it->message = QStringLiteral("Afbeelding gedownload; klaar om als omslag te gebruiken.");
         emit jobChanged(jobId);
-        emit coverReady(jobId, it->stagingPath);
+        emit coverReady(jobId, stagingPath);
         emit completed(jobId);
         return;
     }
@@ -404,33 +430,45 @@ void DownloadManager::finishDownload(const QString &jobId, bool success, const Q
         } else {
             it->message = it->error;
         }
-        removeJobDirSafe(it->stagingDir);
+        const QString finalMessage = it->message;
+        const QString stagingDir = it->stagingDir;
+        removeJobDirSafe(stagingDir);
         emit jobChanged(jobId);
         emit completed(jobId);
-        emit bookImportFinished(jobId, false, it->message, QString());
+        emit bookImportFinished(jobId, false, finalMessage, QString());
         return;
     }
 
     if (!importService_) {
+        const QString stagingDir = it->stagingDir;
         it->state = DownloadState::Failed;
         it->error = QStringLiteral("importservice is niet beschikbaar");
         it->message = it->error;
-        removeJobDirSafe(it->stagingDir);
+        const QString finalMessage = it->message;
+        removeJobDirSafe(stagingDir);
         emit jobChanged(jobId);
         emit completed(jobId);
-        emit bookImportFinished(jobId, false, it->message, QString());
+        emit bookImportFinished(jobId, false, finalMessage, QString());
         return;
     }
 
-    const ImportResult res = importService_->importPath(it->stagingPath, chooser_);
+    const QString importStagingPath = it->stagingPath;
+    const ImportResult res = importService_->importPath(importStagingPath, chooser_);
+    // The importer can run a nested event loop (multi-book chooser) and emit
+    // signals; re-find the job instead of keeping a potentially invalid iterator.
+    it = jobs_.find(jobId);
+    if (it == jobs_.end())
+        return;
     if (res.ok) {
+        const QString stagingDir = it->stagingDir;
+        const QString finalMessage = res.message.isEmpty() ? QStringLiteral("Boek geïmporteerd.") : res.message;
         it->state = DownloadState::Completed;
         it->bookId = res.bookId;
-        it->message = res.message.isEmpty() ? QStringLiteral("Boek geïmporteerd.") : res.message;
-        removeJobDirSafe(it->stagingDir);
+        it->message = finalMessage;
+        removeJobDirSafe(stagingDir);
         emit jobChanged(jobId);
         emit completed(jobId);
-        emit bookImportFinished(jobId, true, it->message, it->bookId);
+        emit bookImportFinished(jobId, true, finalMessage, res.bookId);
         return;
     }
     // Valid ZIP but not a usable DAISY 2.02 package (e.g. EPUB, DAISY 3, multiple
@@ -444,10 +482,12 @@ void DownloadManager::finishDownload(const QString &jobId, bool success, const Q
     } else {
         it->message = QStringLiteral("Geen bruikbaar DAISY 2.02-bestand: %1").arg(it->error);
     }
-    removeJobDirSafe(it->stagingDir);
+    const QString finalMessage = it->message;
+    const QString stagingDir = it->stagingDir;
+    removeJobDirSafe(stagingDir);
     emit jobChanged(jobId);
     emit completed(jobId);
-    emit bookImportFinished(jobId, false, it->message, QString());
+    emit bookImportFinished(jobId, false, finalMessage, QString());
 }
 
 void DownloadManager::cleanupJobFiles(const QString &jobId)

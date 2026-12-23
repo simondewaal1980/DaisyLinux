@@ -139,11 +139,16 @@ BrowserView::BrowserView(Catalog *catalog, CoverManager *covers, ImportService *
 
 BrowserView::~BrowserView()
 {
-    for (const QPointer<QWebEngineDownloadRequest> &req : activeRequests_) {
-        if (req)
-            req->cancel();
-    }
+    // Disconnect before cancelling: cancellation can emit stateChanged
+    // synchronously and the handler mutates activeRequests_.
+    const auto requests = activeRequests_;
     activeRequests_.clear();
+    for (const QPointer<QWebEngineDownloadRequest> &req : requests) {
+        if (req) {
+            req->disconnect(this);
+            req->cancel();
+        }
+    }
     // The engine profile must outlive all pages/views; delete in explicit order.
     if (view_) {
         BrowserWebView *v = view_;
@@ -783,7 +788,7 @@ bool BrowserView::showContextMenuForCoverMode(const QPoint &localViewPos, const 
                 anchorUrl = QUrl(obj.value(QStringLiteral("anchor")).toString());
             }
         }
-        QMenu menu(self);
+        QMenu menu;
         menu.setObjectName(QStringLiteral("coverContextMenu"));
         menu.setAccessibleName(QStringLiteral("Contextmenu voor afbeeldingen"));
         QAction *useAction = nullptr;
@@ -805,7 +810,7 @@ bool BrowserView::showContextMenuForCoverMode(const QPoint &localViewPos, const 
         QAction *reloadAction = menu.addAction(QStringLiteral("Vernieuwen"));
         QAction *homeAction = menu.addAction(QStringLiteral("Startpagina"));
         QAction *chosen = menu.exec(globalPos);
-        if (!chosen)
+        if (!chosen || !self)
             return;
         if (chosen == useAction) {
             self->triggerCoverDownload(srcUrl, anchorUrl);
@@ -868,8 +873,9 @@ void BrowserView::onDownloadRequested(QWebEngineDownloadRequest *request)
     request->setDownloadFileName(job->safeName);
     activeRequests_.insert(jobId, request);
     connect(request, &QWebEngineDownloadRequest::receivedBytesChanged, this, [this, jobId, request]() {
-        if (downloads_)
-            downloads_->updateProgress(jobId, request->receivedBytes(), request->totalBytes());
+        if (!downloads_)
+            return;
+        downloads_->updateProgress(jobId, request->receivedBytes(), request->totalBytes());
         if (const auto j = downloads_->job(jobId); j && j->state == DownloadState::Failed)
             request->cancel();
     });

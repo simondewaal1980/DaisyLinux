@@ -95,6 +95,7 @@ bool Catalog::open(const QString &databasePath, QString *error)
         if (!db.open()) {
             if (error)
                 *error = QStringLiteral("kan catalogusdatabase niet openen: %1").arg(db.lastError().text());
+            db = QSqlDatabase();
             QSqlDatabase::removeDatabase(connName_);
             return false;
         }

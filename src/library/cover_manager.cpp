@@ -438,6 +438,8 @@ std::optional<CoverCandidate> CoverManager::detectTitleDocumentCover(const Loade
         if (!f.open(QIODevice::ReadOnly))
             continue;
         const QString html = decodeTextBytes(f.readAll(), nullptr, hint);
+        if (!html.contains(QLatin1String("<img"), Qt::CaseInsensitive))
+            continue;
         for (const HtmlToken &t : HtmlLite::tokenize(html)) {
             if (t.type != HtmlToken::Type::StartTag || t.name != QLatin1String("img"))
                 continue;
@@ -497,6 +499,17 @@ std::optional<CoverCandidate> CoverManager::detectEmbeddedAudioCover(const Loade
             const QString abs = QDir(loaded.rootPath).absoluteFilePath(clip.source);
             if (!QFileInfo::exists(abs))
                 continue;
+            // Cheap signature test first: avoids opening every audio file with
+            // FFmpeg when the book has no embedded cover metadata at all.
+            {
+                QFile audioFile(abs);
+                if (!audioFile.open(QIODevice::ReadOnly))
+                    continue;
+                const QByteArray head = audioFile.read(64 * 1024).toLower();
+                if (!head.contains("id3") && !head.contains("apic") &&
+                    !head.contains("pict") && !head.contains("covr"))
+                    continue;
+            }
             AVFormatContext *fmt = nullptr;
             if (avformat_open_input(&fmt, QFile::encodeName(abs).constData(), nullptr, nullptr) < 0)
                 continue;

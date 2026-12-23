@@ -664,15 +664,18 @@ void LibraryView::handleDroppedPaths(const QStringList &paths)
 
 void LibraryView::importPaths(const QStringList &paths)
 {
-    if (!importService_ || !catalog_ || paths.isEmpty())
+    if (!importService_ || !catalog_ || paths.isEmpty() || importing_)
         return;
+    importing_ = true;
     QStringList errors;
     QStringList successes;
     bool anyImported = false;
     QString lastImportedId;
     for (const QString &path : paths) {
         emit statusMessage(QStringLiteral("Bezig met importeren: %1").arg(QFileInfo(path).fileName()));
-        QApplication::processEvents();
+        // Repaint the status message without letting user input recurse into
+        // another import operation while this one is still running.
+        QApplication::processEvents(QEventLoop::ExcludeUserInputEvents);
         const ImportResult r = importService_->importPath(path, [this](const QStringList &titles) {
             return ImportChoiceDialog::choose(this, titles);
         });
@@ -691,6 +694,7 @@ void LibraryView::importPaths(const QStringList &paths)
             errors << r.error;
         }
     }
+    importing_ = false;
     if (anyImported)
         refresh();
     if (!lastImportedId.isEmpty()) {

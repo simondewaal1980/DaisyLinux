@@ -1,3 +1,18 @@
+daisylinux (0.2.0-4) unstable; urgency=medium
+
+  * Verhelp willekeurig stoppende weergave: tijdelijke audio-underruns
+    (zoals Qt 6.8's UnderrunError) worden niet langer als apparaatverlies
+    behandeld. De afspeelklok corrigeert schommelingen bij pauzeren,
+    hervatten, zoeken en snelheidswijzigingen en blijft monotoon.
+  * Speel na hervatten, zoeken of een snelheidswijziging de rest van de
+    huidige audioclip volledig af; voorheen kon een deel worden overgeslagen.
+  * Algemene stabiliteitsverbeteringen: veiligere afsluiting van downloads
+    en de interne browser, extra grenzen voor audio- en klokwaarden,
+    robuustere foutafhandeling in de decodeerthread zonder de applicatie te
+    beëindigen, en snellere navigatie en omslagdetectie bij grote boeken.
+
+ -- Simon de Waal <simondewaal1980@users.noreply.github.com>  Thu, 24 Dec 2026 12:00:00 +0100
+
 daisylinux (0.2.0-3) unstable; urgency=medium
 
   * Maak het openen van boeken aanzienlijk sneller: tekstdocumenten worden

@@ -78,6 +78,7 @@ private:
 
     QVector<Book> allBooks_;
     QVector<Book> shownBooks_;
+    bool importing_ = false;
 
     QLineEdit *searchEdit_ = nullptr;
     QComboBox *sortCombo_ = nullptr;

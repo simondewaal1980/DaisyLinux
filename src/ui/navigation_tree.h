@@ -2,6 +2,8 @@
 
 #include "core/models.h"
 
+#include <QHash>
+#include <QSet>
 #include <QTreeWidget>
 #include <QVector>
 
@@ -26,9 +28,10 @@ protected:
 
 private:
     void addNodeItem(const NavNode &node, const QVector<NavNode> &nodes,
-                     QTreeWidgetItem *parentItem);
+                     QTreeWidgetItem *parentItem, QSet<int> *visiting = nullptr);
     void updateNonLocalColors();
     QVector<NavNode> nodes_;
+    QHash<int, QTreeWidgetItem *> itemsById_;
 };
 
 } // namespace daisy

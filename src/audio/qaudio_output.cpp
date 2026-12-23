@@ -2,6 +2,7 @@
 
 #include <QAudioDevice>
 #include <QMediaDevices>
+#include <cmath>
 
 namespace daisy {
 
@@ -28,6 +29,15 @@ void configureLinuxAudioBackend()
 QAudioSinkOutput::~QAudioSinkOutput()
 {
     stop();
+}
+
+static bool isFatalSinkError(QtAudio::Error error)
+{
+    // In push mode Qt's PulseAudio/PipeWire backend reports UnderrunError whenever
+    // the buffer runs dry temporarily. That is recoverable: writing more PCM makes
+    // the sink active again. Treating it as a device failure used to stop books at
+    // arbitrary moments after a short scheduling hiccup.
+    return error != QtAudio::NoError && error != QtAudio::UnderrunError;
 }
 
 bool QAudioSinkOutput::start(const PcmFormat &format, QString *error)
@@ -66,7 +76,8 @@ bool QAudioSinkOutput::start(const PcmFormat &format, QString *error)
 #endif
     sink_->setVolume(volume_);
     io_ = sink_->start();
-    if (!io_ || sink_->error() != QtAudio::NoError) {
+    if (!io_ || sink_->error() != QtAudio::NoError ||
+        sink_->state() == QtAudio::StoppedState) {
         error_ = QStringLiteral("Audio-uitgang kon niet worden gestart: %1")
                      .arg(static_cast<int>(sink_->error()));
         if (error)
@@ -101,6 +112,8 @@ void QAudioSinkOutput::resume()
 
 void QAudioSinkOutput::setVolume(qreal volume)
 {
+    if (!std::isfinite(volume))
+        return;
     volume_ = qBound<qreal>(0.0, volume, 1.0);
     if (sink_)
         sink_->setVolume(volume_);
@@ -124,9 +137,10 @@ qint64 QAudioSinkOutput::bytesFree() const
 {
     if (!sink_ || !io_)
         return 0;
-    if (sink_->state() == QtAudio::SuspendedState || sink_->state() == QtAudio::StoppedState)
+    const auto state = sink_->state();
+    if (state == QtAudio::SuspendedState || state == QtAudio::StoppedState)
         return 0;
-    return sink_->bytesFree();
+    return qMax<qint64>(0, static_cast<qint64>(sink_->bytesFree()));
 }
 
 qint64 QAudioSinkOutput::playedFrames() const
@@ -142,21 +156,40 @@ bool QAudioSinkOutput::isActive() const
     if (!sink_ || !io_)
         return false;
     const auto st = sink_->state();
-    return sink_->error() == QtAudio::NoError &&
+    return !isFatalSinkError(sink_->error()) &&
            (st == QtAudio::ActiveState || st == QtAudio::IdleState || st == QtAudio::SuspendedState);
 }
 
 bool QAudioSinkOutput::hasError() const
 {
-    return !error_.isEmpty() || (sink_ && sink_->error() != QtAudio::NoError);
+    if (!error_.isEmpty())
+        return true;
+    if (!sink_)
+        return false;
+    const auto error = sink_->error();
+    if (error == QtAudio::UnderrunError)
+        return false;
+    if (isFatalSinkError(error))
+        return true;
+    // The backend stopping the stream unexpectedly (for example after the audio
+    // device disappears) leaves bytesFree() at zero forever; surface it as an error
+    // so PlaybackSession can recover instead of silently hanging.
+    return sink_->state() == QtAudio::StoppedState;
 }
 
 QString QAudioSinkOutput::errorString() const
 {
     if (!error_.isEmpty())
         return error_;
-    if (sink_ && sink_->error() != QtAudio::NoError)
-        return QStringLiteral("QAudioSink-fout %1").arg(static_cast<int>(sink_->error()));
+    if (!sink_)
+        return QString();
+    const auto error = sink_->error();
+    if (error == QtAudio::UnderrunError)
+        return QString();
+    if (isFatalSinkError(error))
+        return QStringLiteral("QAudioSink-fout %1").arg(static_cast<int>(error));
+    if (sink_->state() == QtAudio::StoppedState)
+        return QStringLiteral("De audio-uitgang is onverwacht gestopt.");
     return QString();
 }
 

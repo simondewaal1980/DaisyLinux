@@ -173,7 +173,7 @@ daisyplayer
 daisyplayer /pad/naar/boek.zip
 ```
 
-Het pakket `daisylinux` (versie 0.2.0-3) werkt op **Debian 12 (bookworm), Debian 13
+Het pakket `daisylinux` (versie 0.2.0-4) werkt op **Debian 12 (bookworm), Debian 13
 (trixie), Ubuntu 22.04, Ubuntu 24.04 en Ubuntu 26.04** (x86_64). Het installeert:
 
 - `/usr/bin/daisyplayer` (relatieve symlink naar de launcher in `/usr/lib/daisylinux`);

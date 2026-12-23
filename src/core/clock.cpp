@@ -56,6 +56,11 @@ bool parseClockValue(const QString &text, double *seconds, QString *error)
             }
             total = total * 60.0 + v;
         }
+        if (!std::isfinite(total) || total > kMaxClockSeconds) {
+            if (error)
+                *error = QStringLiteral("klokwaarde buiten bereik in '%1'").arg(text);
+            return false;
+        }
         if (seconds)
             *seconds = total;
         return true;
@@ -93,15 +98,24 @@ bool parseClockValue(const QString &text, double *seconds, QString *error)
             *error = QStringLiteral("onbekende tijdseenheid in '%1'").arg(text);
         return false;
     }
+    const double total = value * factor;
+    if (!std::isfinite(total) || total > kMaxClockSeconds) {
+        if (error)
+            *error = QStringLiteral("klokwaarde buiten bereik in '%1'").arg(text);
+        return false;
+    }
     if (seconds)
-        *seconds = value * factor;
+        *seconds = total;
     return true;
 }
 
 QString formatClock(double seconds, bool forceHours)
 {
-    if (seconds < 0.0 || std::isnan(seconds))
+    if (!std::isfinite(seconds) || seconds < 0.0)
         seconds = 0.0;
+    // Keep hostile or corrupted metadata from overflowing the qint64 conversion.
+    if (seconds > 1.0e15)
+        seconds = 1.0e15;
     const qint64 total = static_cast<qint64>(std::floor(seconds + 0.5));
     const qint64 h = total / 3600;
     const qint64 m = (total % 3600) / 60;

@@ -1,6 +1,25 @@
 # Uitvoeringsstatus DaisyLinux
 
-Datum: 23 december 2026.
+Datum: 24 december 2026.
+
+## Stabiliteitsronde 0.2.0-4
+
+- **Willekeurig stoppende boeken:** Qt's `UnderrunError` bij een kort lege
+  audiobuffer werd als fatale uitgangsfout behandeld, waardoor de weergave na
+  enkele seconden kon pauzeren. Underruns zijn nu herstelbaar en de uitgang
+  wordt alleen bij echte fouten of een onverwacht gestopte stream heropend.
+- **Afspeelklok:** schommelingen of sprongen van `processedUSecs` (pauzeren,
+  hervatten, zoeken, snelheidswijziging, backend-reset) worden opgevangen; de
+  klok blijft monotoon en kan het boek niet meer voortijdig laten eindigen.
+  Een midden in een clip hervatte passage of snelheidswijziging speelt de
+  resterende clips volledig af (de clipoffset werd eerder dubbel geteld).
+- **Crash- en freeze-hardening:** decodeer-excepties in de werkthread beëindigen
+  de applicatie niet meer; audio- en klokwaarden zijn begrensd; downloads,
+  actieve WebEngine-verzoeken en catalogusverbindingen worden veiliger
+  opgeruimd; de navigatieboom en omslagdetectie vermijden zware
+  kwadratische/hele-bestandsscans bij grote boeken. Alle tests slagen ook
+  onder AddressSanitizer/UBSan (Qt WebEngine's eigen new/delete-melding
+  uitgezonderd) en de echte `QAudioSink`-keten is met Qt 6.8.3 gecontroleerd.
 
 ## Samenvatting
 

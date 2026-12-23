@@ -54,6 +54,9 @@ public:
     qint64 writtenFrames() const { return writtenFrames_; }
     qint64 pendingFrames() const { return buffer_.size() / bytesPerFrame(); }
     qint64 droppedFrames() const { return droppedFrames_; }
+    /// Test helper: advance the reported playback counter without playing audio,
+    /// simulating a backend clock jump/reset anomaly.
+    void advancePlayedClock(qint64 frames) { playedFrames_ += frames; }
     const QByteArray &playedData() const { return playedData_; }
     qreal volume() const { return volume_; }
     bool isPaused() const { return paused_; }

@@ -59,7 +59,7 @@ public:
     {
         QImage out(size, size, QImage::Format_RGB32);
         out.fill(Qt::white);
-        if (source_.isNull() || size <= 0)
+        if (source_.isNull() || source_.width() <= 0 || source_.height() <= 0 || size <= 0)
             return out;
         const double baseScale = std::max(static_cast<double>(size) / source_.width(),
                                           static_cast<double>(size) / source_.height());
@@ -97,7 +97,7 @@ protected:
 
     void mousePressEvent(QMouseEvent *event) override
     {
-        if (event->button() == Qt::LeftButton) {
+        if (event->button() == Qt::LeftButton && !source_.isNull()) {
             dragging_ = true;
             lastPos_ = event->pos();
             setCursor(Qt::ClosedHandCursor);
@@ -107,7 +107,7 @@ protected:
 
     void mouseMoveEvent(QMouseEvent *event) override
     {
-        if (dragging_) {
+        if (dragging_ && !source_.isNull() && source_.width() > 0 && source_.height() > 0) {
             const QPoint delta = event->pos() - lastPos_;
             lastPos_ = event->pos();
             const int side = qMax(1, std::min(width(), height()) - 8);
@@ -168,7 +168,7 @@ public:
 private:
     void clampPan()
     {
-        if (source_.isNull())
+        if (source_.isNull() || source_.width() <= 0 || source_.height() <= 0)
             return;
         const double baseScale = std::max(1.0 / source_.width(), 1.0 / source_.height());
         const double scale = baseScale * zoom_;

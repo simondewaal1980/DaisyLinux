@@ -13,6 +13,7 @@
 #include <cmath>
 #include <condition_variable>
 #include <deque>
+#include <exception>
 #include <mutex>
 #include <queue>
 #include <thread>
@@ -74,6 +75,14 @@ static void workerMain(std::shared_ptr<WorkerShared> shared,
         shared->cvData.notify_all();
     };
 
+    auto finish = [&]() {
+        {
+            std::lock_guard<std::mutex> lock(shared->mutex);
+            shared->finished = true;
+        }
+        shared->cvData.notify_all();
+    };
+
     auto pushChunk = [&](PcmChunk chunk) -> bool {
         std::unique_lock<std::mutex> lock(shared->mutex);
         shared->cvSpace.wait(lock, [&] {
@@ -87,84 +96,95 @@ static void workerMain(std::shared_ptr<WorkerShared> shared,
         return true;
     };
 
-    if (!book || start.phraseIndex < 0 || start.phraseIndex >= book->timeline.phrases.size()) {
-        std::lock_guard<std::mutex> lock(shared->mutex);
-        shared->finished = true;
-        shared->cvData.notify_all();
-        return;
-    }
+    try {
+        if (!book || start.phraseIndex < 0 || start.phraseIndex >= book->timeline.phrases.size()) {
+            finish();
+            return;
+        }
 
-    const auto &phrases = book->timeline.phrases;
-    for (int pi = start.phraseIndex; pi < phrases.size(); ++pi) {
-        if (cancel->load())
-            break;
-        const Phrase &phrase = phrases.at(pi);
-        const int firstClip = (pi == start.phraseIndex) ? qMax(0, start.clipIndex) : 0;
-        for (int ci = firstClip; ci < phrase.clips.size(); ++ci) {
+        const auto &phrases = book->timeline.phrases;
+        bool stopping = false;
+        for (int pi = start.phraseIndex; pi < phrases.size() && !stopping; ++pi) {
             if (cancel->load())
                 break;
-            const AudioClip &clip = phrase.clips.at(ci);
-            if (!clip.playable) {
-                if (!clip.error.isEmpty())
-                    pushEvent(pi, ci, clip.error);
-                continue;
-            }
-            const double clipOffset = (pi == start.phraseIndex && ci == start.clipIndex)
-                                          ? qMax(0.0, start.offsetSeconds)
-                                          : 0.0;
-            if (clip.end.has_value() && clip.begin + clipOffset >= *clip.end - 1e-6)
-                continue;
-
-            std::unique_ptr<ClipDecoder> decoder;
-            if (factory)
-                decoder = factory();
-            else
-                decoder = std::make_unique<FfmpegDecoder>();
-            QString err;
-            const QString absPath = QDir(book->rootPath).absoluteFilePath(clip.source);
-            if (!decoder || !decoder->open(absPath, clip.begin + clipOffset, clip.end, speed, &err)) {
-                pushEvent(pi, ci, err.isEmpty()
-                                       ? QStringLiteral("audiobestand kon niet worden geopend: %1").arg(clip.source)
-                                       : err);
-                continue;
-            }
-
-            double sourceOffset = clipOffset;
-            const double remainingClip = clip.end.has_value()
-                                             ? std::max(0.0, *clip.end - clip.begin - clipOffset)
-                                             : -1.0;
-            std::vector<qint16> pcm(4096 * FfmpegDecoder::kChannels);
-            while (!cancel->load()) {
-                const int got = decoder->readFrames(pcm.data(), 4096);
-                if (got < 0) {
-                    pushEvent(pi, ci, decoder->lastError().isEmpty()
-                                           ? QStringLiteral("decodeerfout in %1").arg(clip.source)
-                                           : decoder->lastError());
+            const Phrase &phrase = phrases.at(pi);
+            const int firstClip = (pi == start.phraseIndex) ? qMax(0, start.clipIndex) : 0;
+            for (int ci = firstClip; ci < phrase.clips.size(); ++ci) {
+                if (cancel->load())
                     break;
+                const AudioClip &clip = phrase.clips.at(ci);
+                if (!clip.playable) {
+                    if (!clip.error.isEmpty())
+                        pushEvent(pi, ci, clip.error);
+                    continue;
                 }
-                if (got == 0)
-                    break;
-                PcmChunk chunk;
-                chunk.data = QByteArray(reinterpret_cast<const char *>(pcm.data()), got * 4);
-                chunk.frames = got;
-                chunk.phraseIndex = pi;
-                chunk.clipIndex = ci;
-                chunk.sourceStart = sourceOffset;
-                chunk.speed = speed;
-                if (!pushChunk(std::move(chunk)))
-                    return;
-                sourceOffset += static_cast<double>(got) / FfmpegDecoder::kSampleRate * speed;
-                if (remainingClip >= 0.0 && sourceOffset >= remainingClip - 1e-6)
+                const double clipOffset = (pi == start.phraseIndex && ci == start.clipIndex)
+                                              ? qMax(0.0, start.offsetSeconds)
+                                              : 0.0;
+                if (clip.end.has_value() && clip.begin + clipOffset >= *clip.end - 1e-6)
+                    continue;
+
+                std::unique_ptr<ClipDecoder> decoder;
+                if (factory)
+                    decoder = factory();
+                else
+                    decoder = std::make_unique<FfmpegDecoder>();
+                QString err;
+                const QString absPath = QDir(book->rootPath).absoluteFilePath(clip.source);
+                if (!decoder || !decoder->open(absPath, clip.begin + clipOffset, clip.end, speed, &err)) {
+                    pushEvent(pi, ci, err.isEmpty()
+                                           ? QStringLiteral("audiobestand kon niet worden geopend: %1").arg(clip.source)
+                                           : err);
+                    continue;
+                }
+
+                double sourceOffset = clipOffset;
+                const double clipEndOffset = clip.end.has_value()
+                                                 ? std::max(0.0, *clip.end - clip.begin)
+                                                 : -1.0;
+                std::vector<qint16> pcm(4096 * FfmpegDecoder::kChannels);
+                while (!cancel->load()) {
+                    const int got = decoder->readFrames(pcm.data(), 4096);
+                    if (got < 0) {
+                        pushEvent(pi, ci, decoder->lastError().isEmpty()
+                                               ? QStringLiteral("decodeerfout in %1").arg(clip.source)
+                                               : decoder->lastError());
+                        break;
+                    }
+                    if (got == 0)
+                        break;
+                    PcmChunk chunk;
+                    chunk.data = QByteArray(reinterpret_cast<const char *>(pcm.data()), got * 4);
+                    chunk.frames = got;
+                    chunk.phraseIndex = pi;
+                    chunk.clipIndex = ci;
+                    chunk.sourceStart = sourceOffset;
+                    chunk.speed = speed;
+                    if (!pushChunk(std::move(chunk))) {
+                        stopping = true;
+                        break;
+                    }
+                    sourceOffset += static_cast<double>(got) / FfmpegDecoder::kSampleRate * speed;
+                    if (clipEndOffset >= 0.0 && sourceOffset >= clipEndOffset - 1e-6)
+                        break;
+                }
+                if (stopping)
                     break;
             }
         }
+    } catch (const std::exception &e) {
+        try {
+            pushEvent(-1, -1, QStringLiteral("Onverwachte fout bij het decoderen van audio: %1")
+                                 .arg(QString::fromUtf8(e.what())));
+        } catch (...) {
+        }
+    } catch (...) {
+        try {
+            pushEvent(-1, -1, QStringLiteral("Onverwachte fout bij het decoderen van audio."));
+        } catch (...) {
+        }
     }
-
-    {
-        std::lock_guard<std::mutex> lock(shared->mutex);
-        shared->finished = true;
-    }
-    shared->cvData.notify_all();
+    finish();
 }
 
 struct PlaybackSession::Impl {
@@ -188,10 +208,12 @@ struct PlaybackSession::Impl {
     std::deque<RenderLogEntry> log;
     quint64 framesWritten = 0;
     qint64 playedOffset = 0;
-    qint64 pausePlayedFrames = 0;
+    qint64 pausePlayedFrames = -1;
+    qint64 lastPlayed = 0;
     bool epochActive = false;
     bool finishEmitted = false;
     int recoveryAttempts = 0;
+    std::chrono::steady_clock::time_point lastRecoveryClock{};
     QSet<quint64> failedClips;
     QString lastWarning;
 
@@ -270,7 +292,8 @@ struct PlaybackSession::Impl {
         log.clear();
         framesWritten = 0;
         playedOffset = 0;
-        pausePlayedFrames = 0;
+        pausePlayedFrames = -1;
+        lastPlayed = 0;
     }
 
     void stopOutput()
@@ -429,8 +452,10 @@ struct PlaybackSession::Impl {
                 return;
         }
         if (output) {
-            output->pause();
+            // Freeze the output clock at the pre-pause position; some backends
+            // advance their processed counter while suspended or on resume.
             pausePlayedFrames = output->playedFrames();
+            output->pause();
         }
         state = State::Paused;
         lastPollClock = std::chrono::steady_clock::now();
@@ -452,8 +477,17 @@ struct PlaybackSession::Impl {
         if (!output || !epochActive)
             return;
         const qint64 rawPlayed = output->playedFrames();
-        const qint64 effective = rawPlayed - playedOffset;
-        qint64 played = qBound<qint64>(0, effective, static_cast<qint64>(framesWritten));
+        qint64 effective = rawPlayed - playedOffset;
+        const qint64 maxPlayed = static_cast<qint64>(framesWritten);
+        if (effective > maxPlayed || effective < lastPlayed) {
+            // Impossible/backwards output clock (for example a backend reset or
+            // suspend/resume jump): rebase so the book clock stays at the last
+            // played position instead of skipping ahead and stopping the book.
+            playedOffset = rawPlayed - lastPlayed;
+            effective = lastPlayed;
+        }
+        const qint64 played = qBound<qint64>(0, effective, maxPlayed);
+        lastPlayed = played;
 
         PlaybackPosition np = epochAnchor;
         if (!log.empty()) {
@@ -509,8 +543,14 @@ struct PlaybackSession::Impl {
         if (!book || book->timeline.phrases.isEmpty())
             return;
 
-        if (recoveryAttempts < 1) {
+        const auto now = std::chrono::steady_clock::now();
+        if (recoveryAttempts > 0 &&
+            std::chrono::duration_cast<std::chrono::seconds>(now - lastRecoveryClock).count() >= 10)
+            recoveryAttempts = 0;
+
+        if (recoveryAttempts < 3) {
             ++recoveryAttempts;
+            lastRecoveryClock = now;
             emitWarning(QStringLiteral("Audio-uitgang viel weg (%1); opnieuw proberen...").arg(msg));
             QString err;
             if (ensureOutput(&err)) {
@@ -566,6 +606,8 @@ struct PlaybackSession::Impl {
     void checkCompletion()
     {
         if (!shared)
+            return;
+        if (pending.has_value())
             return;
         if (!workerIsFinishedAndDrained())
             return;
@@ -688,11 +730,15 @@ void PlaybackSession::play()
         return;
     if (d_->state == State::Paused && d_->epochActive && d_->output) {
         const qint64 before = d_->output->playedFrames();
+        if (d_->pausePlayedFrames >= 0 && before > d_->pausePlayedFrames)
+            d_->playedOffset += before - d_->pausePlayedFrames;
         d_->output->resume();
-        // Compensate if the output advanced its processed counter while suspended.
+        // Some backends (e.g. Qt 6.8 PulseAudio) advance processedUSecs on resume;
+        // compensate that jump so the visual clock does not race ahead.
         const qint64 after = d_->output->playedFrames();
         if (after > before)
             d_->playedOffset += (after - before);
+        d_->pausePlayedFrames = -1;
         d_->state = State::Playing;
         d_->lastPollClock = std::chrono::steady_clock::now();
         d_->recoveryAttempts = 0;
@@ -752,7 +798,7 @@ void PlaybackSession::stop()
 
 void PlaybackSession::seekTo(const PlaybackPosition &pos)
 {
-    if (!d_->book || d_->book->timeline.phrases.isEmpty())
+    if (!d_->book || d_->book->timeline.phrases.isEmpty() || !std::isfinite(pos.offsetSeconds))
         return;
     const auto &phrases = d_->book->timeline.phrases;
     PlaybackPosition target = pos;
@@ -824,7 +870,7 @@ void PlaybackSession::seekToPhrase(int phraseIndex)
 
 void PlaybackSession::seekToTime(double seconds)
 {
-    if (!d_->book)
+    if (!d_->book || !std::isfinite(seconds))
         return;
     seekTo(positionForTime(d_->book->timeline.phrases, seconds));
 }
@@ -957,10 +1003,11 @@ int PlaybackSession::currentClipIndex() const
 
 void PlaybackSession::setSpeed(double speed)
 {
+    if (!std::isfinite(speed))
+        return;
     speed = qBound(0.5, speed, 3.0);
-    if (!d_->speedAvailable) {
-        if (std::abs(speed - 1.0) > 1e-6)
-            d_->emitWarning(QStringLiteral("Snelheidsregeling is niet beschikbaar in deze FFmpeg-build."));
+    if (!d_->speedAvailable && std::abs(speed - 1.0) > 1e-6) {
+        d_->emitWarning(QStringLiteral("Snelheidsregeling is niet beschikbaar in deze FFmpeg-build."));
         return;
     }
     if (std::abs(speed - d_->speed) < 1e-6)
@@ -969,16 +1016,17 @@ void PlaybackSession::setSpeed(double speed)
     const bool wasPaused = d_->state == State::Paused;
     if (wasPlaying)
         poll();
+    const State stateNow = d_->state;
     const PlaybackPosition pos = d_->current;
     d_->speed = speed;
 
-    if (wasPlaying || wasPaused) {
+    if (stateNow == State::Playing || stateNow == State::Paused) {
         d_->clearWorker();
         d_->clearBuffered();
         if (d_->output)
             d_->output->stop();
         d_->epochActive = false;
-        if (wasPlaying) {
+        if (stateNow == State::Playing) {
             PlaybackPosition p = pos;
             if (d_->normalizeStartForPlayback(&p)) {
                 d_->state = State::Playing;
@@ -990,9 +1038,10 @@ void PlaybackSession::setSpeed(double speed)
                 d_->state = State::Paused;
                 emit stateChanged(d_->state);
             }
-        } else if (wasPaused) {
+        } else {
             d_->current = pos;
             d_->epochAnchor = pos;
+            d_->lastReportedPhrase = pos.phraseIndex;
         }
     }
     emit speedChanged(d_->speed);
@@ -1019,6 +1068,8 @@ void PlaybackSession::setSpeedAvailable(bool available)
 
 void PlaybackSession::setVolume(qreal volume)
 {
+    if (!std::isfinite(volume))
+        return;
     volume = qBound<qreal>(0.0, volume, 1.0);
     if (qFuzzyCompare(volume + 1.0, d_->volume + 1.0))
         return;

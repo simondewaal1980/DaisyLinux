@@ -824,7 +824,8 @@ void ReaderView::updateHighlight(bool allowScroll, bool switchToPhraseDocument, 
         return;
     }
     const Phrase &phrase = loaded_->timeline.phrases.at(pi);
-    if (!phrase.text.has_value() || phrase.text->document.isEmpty() || phrase.text->elementId.isEmpty()) {
+    if (!phrase.text.has_value() || phrase.text->document.isEmpty() || phrase.text->elementId.isEmpty() ||
+        !loaded_->textIndex) {
         textBrowser_->setExtraSelections({});
         return;
     }
@@ -867,7 +868,7 @@ void ReaderView::updateHighlight(bool allowScroll, bool switchToPhraseDocument, 
 
 bool ReaderView::phraseAtPosition(int position, int *phraseIndex) const
 {
-    if (!loaded_)
+    if (!loaded_ || !loaded_->textIndex)
         return false;
     const int navId = loaded_->textIndex->navNodeAtPosition(currentDocRel_, position);
     if (navId >= 0) {
@@ -1269,6 +1270,10 @@ void ReaderView::onGoToClicked()
 
 void ReaderView::onThemeButtonClicked()
 {
+    if (!settings_) {
+        emit statusMessage(QStringLiteral("Weergave-instellingen zijn niet beschikbaar."));
+        return;
+    }
     ReaderThemeDialog dialog(settings_->readerTheme(), this);
     if (dialog.exec() == QDialog::Accepted) {
         settings_->setReaderTheme(dialog.theme());
@@ -1280,6 +1285,8 @@ void ReaderView::onThemeButtonClicked()
 
 void ReaderView::onFontDecrease()
 {
+    if (!settings_)
+        return;
     ReaderTheme theme = settings_->readerTheme();
     theme.fontSize = qMax(9, theme.fontSize - 2);
     settings_->setReaderTheme(theme);
@@ -1290,6 +1297,8 @@ void ReaderView::onFontDecrease()
 
 void ReaderView::onFontIncrease()
 {
+    if (!settings_)
+        return;
     ReaderTheme theme = settings_->readerTheme();
     theme.fontSize = qMin(48, theme.fontSize + 2);
     settings_->setReaderTheme(theme);

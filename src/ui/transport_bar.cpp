@@ -476,9 +476,17 @@ void TransportBar::updatePositionDisplay()
         return;
     const double total = std::max(0.0, session_->totalTime());
     const double current = std::max(0.0, session_->globalTime());
+    const auto clampSeconds = [](double value, bool roundUp) {
+        if (!std::isfinite(value) || value <= 0.0)
+            return 0;
+        if (value >= 2000000000.0)
+            return 2000000000;
+        return static_cast<int>(roundUp ? std::ceil(value) : std::floor(value));
+    };
+    const int rangeMax = clampSeconds(total, true);
     updating_ = true;
-    positionSlider_->setRange(0, static_cast<int>(std::ceil(total)));
-    positionSlider_->setValue(static_cast<int>(std::floor(current)));
+    positionSlider_->setRange(0, rangeMax);
+    positionSlider_->setValue(std::min(rangeMax, clampSeconds(current, false)));
     updating_ = false;
     updateTimeLabels();
 }

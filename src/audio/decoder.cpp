@@ -174,10 +174,24 @@ bool FfmpegDecoder::open(const QString &filePath, double beginSeconds,
 {
     close();
     Impl &d = *d_;
+    if (!std::isfinite(beginSeconds) || beginSeconds < 0.0 || beginSeconds > 1.0e7 ||
+        !std::isfinite(speed)) {
+        d.setError(QStringLiteral("ongeldig audiobereik of snelheid"));
+        if (error)
+            *error = d.error;
+        return false;
+    }
+    if (endSeconds.has_value() &&
+        (!std::isfinite(*endSeconds) || *endSeconds < 0.0 || *endSeconds > 1.0e7)) {
+        d.setError(QStringLiteral("ongeldig clip-einde"));
+        if (error)
+            *error = d.error;
+        return false;
+    }
     d.speed = speed;
-    d.targetStartSample = static_cast<int64_t>(std::llround(std::max(0.0, beginSeconds) * kSampleRate));
+    d.targetStartSample = static_cast<int64_t>(std::llround(beginSeconds * kSampleRate));
     if (endSeconds.has_value()) {
-        d.targetEndSample = static_cast<int64_t>(std::llround(std::max(0.0, *endSeconds) * kSampleRate));
+        d.targetEndSample = static_cast<int64_t>(std::llround(*endSeconds * kSampleRate));
         if (*d.targetEndSample <= d.targetStartSample) {
             d.setError(QStringLiteral("ongeldig clipbereik: einde ligt voor begin"));
             if (error)
@@ -194,7 +208,7 @@ bool FfmpegDecoder::open(const QString &filePath, double beginSeconds,
         return false;
     }
 
-    if (speed <= 0.0 || speed < 0.5 || speed > 3.0) {
+    if (!std::isfinite(speed) || speed < 0.5 || speed > 3.0) {
         d.setError(QStringLiteral("snelheid buiten bereik (0,5x–3x)"));
         if (error)
             *error = d.error;
@@ -651,6 +665,9 @@ bool FfmpegDecoder::checkPlayable(const QString &filePath, QString *error)
             *error = QStringLiteral("audiobestand kan niet worden geopend: %1").arg(avErrorString(ret));
         return false;
     }
+    // Import-time diagnostics only need the codec identity, not a full analysis pass.
+    fmt->probesize = 64 * 1024;
+    fmt->max_analyze_duration = 250000;
     if (avformat_find_stream_info(fmt, nullptr) < 0) {
         avformat_close_input(&fmt);
         if (error)

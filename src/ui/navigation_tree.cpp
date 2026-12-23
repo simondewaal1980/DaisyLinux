@@ -2,8 +2,10 @@
 
 #include <QBrush>
 #include <QEvent>
+#include <QHash>
 #include <QHeaderView>
 #include <QPalette>
+#include <QSet>
 
 namespace daisy {
 
@@ -61,11 +63,20 @@ void NavigationTree::clearTree()
 {
     clear();
     nodes_.clear();
+    itemsById_.clear();
 }
 
 void NavigationTree::addNodeItem(const NavNode &node, const QVector<NavNode> &nodes,
-                                 QTreeWidgetItem *parentItem)
+                                 QTreeWidgetItem *parentItem, QSet<int> *visiting)
 {
+    QSet<int> localVisiting;
+    if (!visiting)
+        visiting = &localVisiting;
+    if (node.id >= 0) {
+        if (visiting->contains(node.id))
+            return;
+        visiting->insert(node.id);
+    }
     QString label = node.label;
     if (label.isEmpty())
         label = QStringLiteral("Naamloos onderdeel");
@@ -81,14 +92,18 @@ void NavigationTree::addNodeItem(const NavNode &node, const QVector<NavNode> &no
     item->setData(0, Qt::UserRole, node.id);
     item->setData(0, Qt::AccessibleTextRole, label + QStringLiteral(", ") + kind);
     item->setToolTip(0, label + QStringLiteral(" — ") + kind);
+    if (node.id >= 0)
+        itemsById_.insert(node.id, item);
     if (!node.local) {
         item->setData(0, Qt::UserRole + 1, true);
         item->setForeground(0, QBrush(palette().color(QPalette::Disabled, QPalette::Text)));
     }
     for (int childId : node.children) {
-        if (childId >= 0 && childId < nodes.size())
-            addNodeItem(nodes.at(childId), nodes, item);
+        if (childId >= 0 && childId < nodes.size() && !visiting->contains(childId))
+            addNodeItem(nodes.at(childId), nodes, item, visiting);
     }
+    if (node.id >= 0)
+        visiting->remove(node.id);
 }
 
 void NavigationTree::updateNonLocalColors()
@@ -115,6 +130,7 @@ void NavigationTree::setNavNodes(const QVector<NavNode> &nodes)
 {
     nodes_ = nodes;
     clear();
+    itemsById_.clear();
     // Children vectors are authoritative; roots are nodes without a parent.
     for (const NavNode &node : nodes) {
         if (node.parent < 0)
@@ -122,17 +138,9 @@ void NavigationTree::setNavNodes(const QVector<NavNode> &nodes)
     }
     // Defensive: if malformed data left nodes unreachable, add them as roots.
     for (const NavNode &node : nodes) {
-        bool found = false;
-        QTreeWidgetItemIterator it(this);
-        while (*it) {
-            if ((*it)->data(0, Qt::UserRole).toInt() == node.id) {
-                found = true;
-                break;
-            }
-            ++it;
-        }
-        if (!found)
-            addNodeItem(node, nodes, nullptr);
+        if (node.id >= 0 && itemsById_.contains(node.id))
+            continue;
+        addNodeItem(node, nodes, nullptr);
     }
     expandAll();
 }
@@ -156,16 +164,12 @@ void NavigationTree::setCurrentPhrase(int phraseIndex, const QVector<NavNode> &n
     }
     if (targetId < 0)
         return;
-    QTreeWidgetItemIterator it(this);
-    while (*it) {
-        if ((*it)->data(0, Qt::UserRole).toInt() == targetId) {
-            if (currentItem() != *it) {
-                setCurrentItem(*it);
-                scrollToItem(*it, QAbstractItemView::PositionAtCenter);
-            }
-            return;
-        }
-        ++it;
+    QTreeWidgetItem *target = itemsById_.value(targetId, nullptr);
+    if (!target)
+        return;
+    if (currentItem() != target) {
+        setCurrentItem(target);
+        scrollToItem(target, QAbstractItemView::PositionAtCenter);
     }
 }
 

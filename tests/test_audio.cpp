@@ -15,6 +15,7 @@
 #include <QStandardPaths>
 #include <QTemporaryDir>
 #include <cmath>
+#include <stdexcept>
 #include <QCoreApplication>
 
 using namespace daisy;
@@ -110,6 +111,24 @@ std::shared_ptr<LoadedBook> makeFixtureBook(QTemporaryDir &tmp, bool missingAudi
     return loaded;
 }
 
+std::shared_ptr<LoadedBook> makeSingleClipBook(double durationSeconds)
+{
+    auto loaded = std::make_shared<LoadedBook>();
+    loaded->valid = true;
+    loaded->rootPath = QStringLiteral("/tmp");
+    loaded->book.title = QStringLiteral("Enkel fragment");
+    Phrase phrase;
+    phrase.index = 0;
+    AudioClip clip;
+    clip.source = QStringLiteral("audio/long.wav");
+    clip.playable = true;
+    clip.begin = 0.0;
+    clip.end = durationSeconds;
+    phrase.clips.append(clip);
+    loaded->timeline.phrases.append(phrase);
+    return loaded;
+}
+
 } // namespace
 
 class TestAudio : public QObject {
@@ -128,6 +147,9 @@ private slots:
     void sessionSleepTimers();
     void sessionSkipBrokenAndFinish();
     void sessionDeviceLoss();
+    void sessionClockAnomaliesAndWorkerException();
+    void sessionTransientOutputErrorsRecover();
+    void sessionResumeAndSpeedKeepRemainingClip();
 };
 
 void TestAudio::fakeOutputAndRingBuffer()
@@ -412,7 +434,7 @@ void TestAudio::decoderUnsupportedAndInvalid()
 {
     QTemporaryDir tmp;
     const QString sigtuna = tmp.filePath(QStringLiteral("old.wav"));
-    writeFile(sigtuna, QByteArray("RIFF....WAVEfmt Sigtuna ADPCM2 data", 40));
+    writeFile(sigtuna, QByteArray("RIFF....WAVEfmt Sigtuna ADPCM2 data", 36));
     QVERIFY(!FfmpegDecoder::detectUnsupportedFormat(sigtuna).isEmpty());
     QVERIFY(FfmpegDecoder::detectUnsupportedFormat(sigtuna).contains(QStringLiteral("Sigtuna")));
     FfmpegDecoder dec;
@@ -429,6 +451,10 @@ void TestAudio::decoderUnsupportedAndInvalid()
     const QString wav = tmp2.filePath(QStringLiteral("tone.wav"));
     writeFile(wav, makePcmWav(0.2));
     QVERIFY(!dec.open(wav, 0.0, 0.2, 10.0, &err)); // speed out of range
+    QVERIFY(!dec.open(wav, 0.0, 0.2, std::numeric_limits<double>::quiet_NaN(), &err));
+    QVERIFY(!dec.open(wav, 1e30, 1e30 + 1.0, 1.0, &err));
+    QVERIFY(!dec.open(wav, 0.0, 1e30, 1.0, &err));
+    QVERIFY(!dec.open(wav, std::numeric_limits<double>::quiet_NaN(), std::nullopt, 1.0, &err));
     if (FfmpegDecoder::isAtempoAvailable()) {
         QVERIFY(dec.open(wav, 0.0, 0.2, 1.25, &err));
         QVERIFY(dec.usesSpeedFilter());
@@ -665,6 +691,10 @@ void TestAudio::sessionSpeedAndVolume()
     QVERIFY(warnSpy.count() > warnBefore);
     session.setSpeedAvailable(true);
     QVERIFY(session.isSpeedAvailable());
+    session.setSpeed(2.0);
+    QCOMPARE(session.speed(), 2.0);
+    session.setSpeedAvailable(false);
+    QCOMPARE(session.speed(), 1.0);
 }
 
 void TestAudio::sessionPlaybackLifecycleEvents()
@@ -929,6 +959,183 @@ void TestAudio::sessionDeviceLoss()
         QCOMPARE(session.state(), PlaybackSession::State::Paused);
         QVERIFY(warnSpy.count() >= 2);
         QVERIFY(session.lastWarning().contains(QStringLiteral("niet beschikbaar")));
+    }
+}
+
+void TestAudio::sessionClockAnomaliesAndWorkerException()
+{
+    {
+        QTemporaryDir tmp;
+        auto loaded = makeFixtureBook(tmp);
+        PlaybackSession session;
+        session.setDecoderFactory([] { return std::make_unique<SyntheticDecoder>(); });
+        auto *fake = new FakeAudioOutput;
+        fake->setCapacityFrames(8820);
+        session.setAudioOutput(std::unique_ptr<AudioOutput>(fake));
+        session.setBook(loaded);
+        AdvanceHarness h{&session, fake};
+        session.play();
+        QVERIFY(session.waitForBuffered(4410));
+        h.advance(150);
+        const double before = session.globalTime();
+        QVERIFY(before > 0.05);
+
+        // A hostile/buggy backend clock jump must not skip through the book or
+        // stop playback early.
+        fake->advancePlayedClock(44100LL * 60);
+        session.poll();
+        QCOMPARE(session.state(), PlaybackSession::State::Playing);
+        QVERIFY2(session.globalTime() < before + 0.2, qPrintable(QString::number(session.globalTime())));
+        // Backwards clock reset must not move the position backwards either.
+        fake->advancePlayedClock(-44100LL * 120);
+        session.poll();
+        QCOMPARE(session.state(), PlaybackSession::State::Playing);
+        QVERIFY(session.globalTime() >= before - 0.01);
+        h.advance(60);
+        QVERIFY2(session.globalTime() > before,
+                 qPrintable(QStringLiteral("before=%1 now=%2 state=%3")
+                                .arg(before).arg(session.globalTime()).arg(static_cast<int>(session.state()))));
+
+        // Raw clock advance while paused is compensated on resume.
+        session.pause();
+        const double pausedAt = session.globalTime();
+        fake->advancePlayedClock(44100LL * 30);
+        session.play();
+        QCOMPARE(session.state(), PlaybackSession::State::Playing);
+        session.poll();
+        QVERIFY2(std::abs(session.globalTime() - pausedAt) < 0.05,
+                 qPrintable(QStringLiteral("%1 vs %2").arg(session.globalTime()).arg(pausedAt)));
+    }
+    {
+        // An exception thrown by a decoder factory must not terminate the process;
+        // it becomes a warning and the session finishes cleanly.
+        QTemporaryDir tmp;
+        auto loaded = makeFixtureBook(tmp);
+        PlaybackSession session;
+        session.setDecoderFactory([]() -> std::unique_ptr<ClipDecoder> {
+            throw std::runtime_error("decoder failure");
+        });
+        auto *fake = new FakeAudioOutput;
+        fake->setCapacityFrames(8820);
+        session.setAudioOutput(std::unique_ptr<AudioOutput>(fake));
+        session.setBook(loaded);
+        QSignalSpy warnSpy(&session, &PlaybackSession::warning);
+        QSignalSpy finishedSpy(&session, &PlaybackSession::finished);
+        session.play();
+        for (int i = 0; i < 200 && session.state() == PlaybackSession::State::Playing; ++i) {
+            QTest::qWait(5);
+            session.poll();
+        }
+        QCOMPARE(session.state(), PlaybackSession::State::Stopped);
+        QCOMPARE(finishedSpy.count(), 1);
+        bool sawWarning = false;
+        for (int i = 0; i < warnSpy.count(); ++i) {
+            if (warnSpy.at(i).at(0).toString().contains(QStringLiteral("Onverwachte fout")))
+                sawWarning = true;
+        }
+        QVERIFY(sawWarning);
+    }
+}
+
+void TestAudio::sessionTransientOutputErrorsRecover()
+{
+    QTemporaryDir tmp;
+    auto loaded = makeFixtureBook(tmp);
+    PlaybackSession session;
+    session.setDecoderFactory([] { return std::make_unique<SyntheticDecoder>(); });
+    auto *initial = new FakeAudioOutput;
+    initial->setCapacityFrames(4410);
+    session.setAudioOutput(std::unique_ptr<AudioOutput>(initial));
+    QVector<FakeAudioOutput *> created;
+    session.setOutputFactory([&created]() {
+        auto *f = new FakeAudioOutput;
+        f->setCapacityFrames(4410);
+        created.append(f);
+        return std::unique_ptr<AudioOutput>(f);
+    });
+    session.setBook(loaded);
+    session.play();
+    QVERIFY(session.waitForBuffered(4410));
+    session.poll();
+
+    initial->simulateError(QStringLiteral("weg 1"));
+    session.poll();
+    QCOMPARE(session.state(), PlaybackSession::State::Playing);
+    QCOMPARE(created.size(), 1);
+    QVERIFY(session.waitForBuffered(4410));
+    session.poll();
+
+    created.at(0)->simulateError(QStringLiteral("weg 2"));
+    session.poll();
+    QCOMPARE(session.state(), PlaybackSession::State::Playing);
+    QCOMPARE(created.size(), 2);
+    QVERIFY(session.waitForBuffered(4410));
+    session.poll();
+
+    created.at(1)->simulateError(QStringLiteral("weg 3"));
+    session.poll();
+    QCOMPARE(session.state(), PlaybackSession::State::Playing);
+    QCOMPARE(created.size(), 3);
+    QVERIFY(session.waitForBuffered(4410));
+    session.poll();
+
+    // A fourth failure within the recovery window pauses with a warning rather
+    // than looping forever.
+    created.at(2)->simulateError(QStringLiteral("weg 4"));
+    session.poll();
+    QCOMPARE(session.state(), PlaybackSession::State::Paused);
+    QVERIFY(session.lastWarning().contains(QStringLiteral("niet beschikbaar")));
+}
+
+void TestAudio::sessionResumeAndSpeedKeepRemainingClip()
+{
+    const auto loaded = makeSingleClipBook(2.0);
+    {
+        // Resuming half-way through a clip must play the full remaining 1.5 s,
+        // not stop after 1.0 s because the offset was subtracted twice.
+        PlaybackSession session;
+        session.setDecoderFactory([] { return std::make_unique<SyntheticDecoder>(); });
+        auto *fake = new FakeAudioOutput;
+        fake->setCapacityFrames(8820);
+        session.setAudioOutput(std::unique_ptr<AudioOutput>(fake));
+        session.setBook(loaded);
+        session.seekTo(PlaybackPosition{0, 0, 0.5});
+        QCOMPARE(session.position().offsetSeconds, 0.5);
+        QSignalSpy finishedSpy(&session, &PlaybackSession::finished);
+        session.play();
+        QVERIFY(session.waitForBuffered(4410));
+        AdvanceHarness h{&session, fake};
+        h.advance(1200);
+        QCOMPARE(session.state(), PlaybackSession::State::Playing);
+        QVERIFY2(session.globalTime() > 1.5, qPrintable(QString::number(session.globalTime())));
+        for (int i = 0; i < 200 && session.state() == PlaybackSession::State::Playing; ++i)
+            h.advance(20);
+        QCOMPARE(session.state(), PlaybackSession::State::Stopped);
+        QCOMPARE(finishedSpy.count(), 1);
+        QVERIFY(session.globalTime() >= 1.9);
+    }
+    {
+        // Changing speed mid-clip restarts decoding at the current offset and
+        // must still play the whole remainder of that clip.
+        PlaybackSession session;
+        session.setDecoderFactory([] { return std::make_unique<SyntheticDecoder>(); });
+        auto *fake = new FakeAudioOutput;
+        fake->setCapacityFrames(8820);
+        session.setAudioOutput(std::unique_ptr<AudioOutput>(fake));
+        session.setBook(loaded);
+        session.play();
+        QVERIFY(session.waitForBuffered(4410));
+        AdvanceHarness h{&session, fake};
+        h.advance(1000);
+        QVERIFY(session.globalTime() > 0.8);
+        session.setSpeed(2.0);
+        QCOMPARE(session.speed(), 2.0);
+        QVERIFY(session.isPlaying());
+        QVERIFY(session.waitForBuffered(4410));
+        h.advance(300);
+        QCOMPARE(session.state(), PlaybackSession::State::Playing);
+        QVERIFY2(session.globalTime() < 1.95, qPrintable(QString::number(session.globalTime())));
+        QVERIFY2(session.globalTime() > 1.2, qPrintable(QString::number(session.globalTime())));
     }
 }
 

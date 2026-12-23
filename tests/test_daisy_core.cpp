@@ -24,6 +24,7 @@
 #include <QTemporaryDir>
 #include <QTextCursor>
 #include <QTextDocument>
+#include <limits>
 
 using namespace daisy;
 using namespace daisy::test;
@@ -116,8 +117,13 @@ void TestDaisyCore::clockParser()
     QVERIFY(!parseClockValue(QStringLiteral("1:99:00"), &s));
     QVERIFY(!parseClockValue(QStringLiteral("1:2:3:4"), &s));
     QVERIFY(!parseClockValue(QStringLiteral("10parsec"), &s));
+    QVERIFY(!parseClockValue(QStringLiteral("99999999999999999999"), &s));
+    QVERIFY(!parseClockValue(QStringLiteral("99999999999999h"), &s));
+    QVERIFY(!parseClockValue(QStringLiteral("1:00:00:00"), &s));
     QCOMPARE(formatClock(3723), QStringLiteral("1:02:03"));
     QCOMPARE(formatClock(125), QStringLiteral("2:05"));
+    QCOMPARE(formatClock(std::numeric_limits<double>::infinity()), QStringLiteral("0:00"));
+    QCOMPARE(formatClock(-5.0), QStringLiteral("0:00"));
 }
 
 void TestDaisyCore::naturalSortOrder()
