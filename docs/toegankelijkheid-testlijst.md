@@ -10,17 +10,21 @@ uitgevoerd en moet op een desktop worden afgerond.
 
 - [x] Alle zichtbare knoppen hebben tekst of een toegankelijke naam.
 - [x] Invoervelden (`Zoeken`, `Adres`), keuzelijsten (`Sorteren`, `Weergave`,
-      `Snelheid`, `Slaaptimer`), schuiven (`Volume`, `Voortgang`, coverzoom/positie),
-      lijsten/bomen (`Boeken`, `Navigatie`, `Bladwijzers`, `Downloads`,
-      `Waarschuwingen`, `Sneltoetsen`) en tekstweergaven hebben toegankelijke namen.
+      `Snelheid`, `Tijdsprong`, `Slaaptimer`), schuiven (`Volume`, `Voortgang`,
+      coverzoom/positie), lijsten/bomen (`Boeken`, `Navigatie`, `Bladwijzers`,
+      `Downloads`, `Waarschuwingen`, `Sneltoetsen`) en tekstweergaven hebben
+      toegankelijke namen.
 - [x] Omslagen (bibliotheekdetail, kleine lezeromslag, grote alleen-audio-omslag) hebben
       toegankelijke namen en beschrijvingen.
 - [x] De statusregel heeft een toegankelijke naam, wordt bijgewerkt en stuurt een
       `NameChanged`-toegankelijkheidsgebeurtenis.
 - [x] Toetsenbord: Spatie, pijlen, PageUp/PageDown, Shift+PageUp/PageDown,
-      Ctrl+PageUp/PageDown, `B`, `F`, `[`/`]`, `M`, `Escape` en `F1` zijn aangesloten;
-      sneltoetsen zijn uitgeschakeld bij focus in bewerkbare velden, knoppen, lijsten,
-      keuzelijsten of de browser.
+      Ctrl+PageUp/PageDown, Alt+Pijl links/rechts (tijdsprong), `B`, `F`, `[`/`]`,
+      `M`, `Escape` en `F1` zijn aangesloten; sneltoetsen zijn uitgeschakeld bij focus
+      in bewerkbare velden, knoppen, lijsten, keuzelijsten of de browser.
+- [x] Tijdsprong: keuzelijst van 30 seconden tot 5 minuten, knoppen `−`/`+` met
+      toegankelijke namen en knopinfo, statusmelding, klemmen op begin/einde en
+      onthouden van de gekozen grootte.
 - [x] Hoog-contrastthema levert zwarte achtergrond, witte tekst en gele koppelingen;
       de tekstweergave gebruikt die kleuren.
 - [x] **Weergave → Thema** biedt systeemthema volgen, licht thema en donkere modus;
@@ -68,6 +72,9 @@ Orca de rol, naam en status voorleest en dat de focus zichtbaar blijft.
      automatische bladwijzer met reden **Slaaptimer**.
    - Test `F`: volgen uit/aan; handmatig scrollen kondigt "Handmatig gescrold: tekst
      volgen tijdelijk uit..." aan.
+   - Kies in de bedieningsbalk een **Tijdsprong** van 30 seconden tot 5 minuten en test
+     de knoppen `−`/`+` en `Alt+Pijl links`/`Alt+Pijl rechts`; de statusregel meldt de
+     sprong en de gekozen grootte blijft na herstart behouden.
 
 5. **Weergave**
    - Open **Weergave...**, wijzig lettergrootte, regelhoogte, letterafstand,
@@ -124,8 +131,9 @@ Escape en de sneltoetsen):
       (automatische en handmatige bladwijzers zijn herkenbaar), Enter om te springen,
       Verwijderen. Slaaptimer instellen en controleren dat de aftelling en status
       voorleesbaar zijn.
-- [ ] `F` volgen, `[`/`]` snelheid, `M` dempen; keuzelijsten in de transportbalk met
-      Tab en pijlen.
+- [ ] `F` volgen, `[`/`]` snelheid, `M` dempen, `Alt+Pijl links`/`Alt+Pijl rechts`
+      tijdsprong; keuzelijsten (waaronder Tijdsprong) in de transportbalk met Tab en
+      pijlen.
 - [ ] **Ga naar...**: pagina, percentage en tijd invoeren en bevestigen; ongeldige tijd
       geeft een dialoog met OK.
 - [ ] **Weergave...**: alle velden, hoog contrast en Toepassen/Annuleren.

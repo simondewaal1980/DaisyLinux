@@ -10,6 +10,7 @@
 #include "library/import_service.h"
 #include "library/settings.h"
 #include "playback/playback_session.h"
+#include "playback/planner.h"
 #include "ui/app_theme.h"
 #include "ui/browser_view.h"
 #include "ui/cover_dialog.h"
@@ -134,6 +135,7 @@ private slots:
     void readerOpenHighlightNavigationAndTextClick();
     void readerPlaybackKeyboardBookmarksAndProgress();
     void readerSleepTimerAndAutomaticBookmarks();
+    void readerTimeJumpControlsAndPersistence();
     void readerThemeControlsAndFollowManualScroll();
     void appDarkModeSwitchesAndPersists();
     void coverDialogAndCoverUpdate();
@@ -731,6 +733,111 @@ void TestGui::readerSleepTimerAndAutomaticBookmarks()
     QVERIFY(hasSleepText);
     QVERIFY(status->text().contains(QStringLiteral("Handmatige bladwijzer toegevoegd"), Qt::CaseInsensitive));
     checkInteractiveAccessibility(&window);
+}
+
+void TestGui::readerTimeJumpControlsAndPersistence()
+{
+    QTemporaryDir tmp;
+    {
+        MainWindow window(tmp.path());
+        window.resize(1180, 780);
+        window.show();
+        QTest::qWaitForWindowExposed(&window);
+        QApplication::setActiveWindow(&window);
+        QTest::qWait(30);
+
+        SyntheticBookOptions opts;
+        opts.title = QStringLiteral("Tijdsprongboek");
+        opts.type = DtbType::AudioFullText;
+        const QString zip = makeFixtureZip(tmp.path(), opts, QStringLiteral("jump-book"));
+        window.importPath(zip);
+        const QString bookId = window.catalog()->allBooks().at(0).id;
+        QVERIFY(window.openBook(bookId, true, false));
+        QTest::qWait(40);
+
+        PlaybackSession *session = window.readerView()->session();
+        auto *combo = window.findChild<QComboBox *>(QStringLiteral("transportJumpCombo"));
+        auto *back = window.findChild<QPushButton *>(QStringLiteral("transportJumpBackButton"));
+        auto *forward = window.findChild<QPushButton *>(QStringLiteral("transportJumpForwardButton"));
+        auto *status = window.findChild<QLabel *>(QStringLiteral("statusLabel"));
+        auto *textBrowser = window.findChild<QTextBrowser *>(QStringLiteral("readerTextBrowser"));
+        QVERIFY(combo && back && forward && status && textBrowser);
+        QCOMPARE(combo->accessibleName(), QStringLiteral("Tijdspronggrootte"));
+        QCOMPARE(combo->currentData().toInt(), 30);
+        QVERIFY(combo->findData(30) >= 0);
+        QVERIFY(combo->findData(60) >= 0);
+        QVERIFY(combo->findData(120) >= 0);
+        QVERIFY(combo->findData(180) >= 0);
+        QVERIFY(combo->findData(240) >= 0);
+        QVERIFY(combo->findData(300) >= 0);
+        QVERIFY(combo->isEnabled() && back->isEnabled() && forward->isEnabled());
+        QCOMPARE(back->text(), QStringLiteral("−30 s"));
+        QCOMPARE(forward->text(), QStringLiteral("+30 s"));
+        QCOMPARE(back->accessibleName(), QStringLiteral("Tijdsprong: 30 seconden terug"));
+        QCOMPARE(forward->accessibleName(), QStringLiteral("Tijdsprong: 30 seconden vooruit"));
+        QVERIFY(back->toolTip().contains(QStringLiteral("Alt+pijl links")));
+        QVERIFY(forward->toolTip().contains(QStringLiteral("Alt+pijl rechts")));
+        checkInteractiveAccessibility(&window);
+
+        // Start at 0.5 s; a 30 s forward jump clamps to the end of the 1.3 s audio timeline.
+        const double knownTotal = totalKnownDuration(session->book()->timeline.phrases);
+        QVERIFY(std::abs(knownTotal - 1.3) < 1e-3);
+        session->seekToTime(0.5);
+        QVERIFY(std::abs(session->globalTime() - 0.5) < 1e-3);
+        forward->click();
+        QTest::qWait(20);
+        QVERIFY(std::abs(session->globalTime() - knownTotal) < 1e-3);
+        QVERIFY(status->text().contains(QStringLiteral("Tijdsprong"), Qt::CaseInsensitive));
+        QVERIFY(status->text().contains(QStringLiteral("vooruit"), Qt::CaseInsensitive));
+
+        // Back 30 s clamps to the beginning and announces the jump.
+        back->click();
+        QTest::qWait(20);
+        QCOMPARE(session->globalTime(), 0.0);
+        QVERIFY(status->text().contains(QStringLiteral("Tijdsprong"), Qt::CaseInsensitive));
+        QVERIFY(status->text().contains(QStringLiteral("terug"), Qt::CaseInsensitive));
+
+        // Choosing 5 minutes updates button labels and persists the preference.
+        const int idx5 = combo->findData(300);
+        QVERIFY(idx5 >= 0);
+        combo->setCurrentIndex(idx5);
+        QTest::qWait(20);
+        QCOMPARE(combo->currentData().toInt(), 300);
+        QCOMPARE(back->text(), QStringLiteral("−5 min"));
+        QCOMPARE(forward->text(), QStringLiteral("+5 min"));
+        QCOMPARE(back->accessibleName(), QStringLiteral("Tijdsprong: 5 minuten terug"));
+        QCOMPARE(forward->accessibleName(), QStringLiteral("Tijdsprong: 5 minuten vooruit"));
+        QCOMPARE(window.settings()->jumpSeconds(), 300);
+
+        // Keyboard shortcuts Alt+Left / Alt+Right use the selected jump size.
+        textBrowser->setFocus();
+        QApplication::setActiveWindow(&window);
+        QTest::qWait(20);
+        session->seekToTime(0.5);
+        QTest::keyClick(textBrowser, Qt::Key_Right, Qt::AltModifier);
+        QTest::qWait(20);
+        QVERIFY(std::abs(session->globalTime() - knownTotal) < 1e-3);
+        QVERIFY(status->text().contains(QStringLiteral("Tijdsprong"), Qt::CaseInsensitive));
+        QTest::keyClick(textBrowser, Qt::Key_Left, Qt::AltModifier);
+        QTest::qWait(20);
+        QCOMPARE(session->globalTime(), 0.0);
+        QVERIFY(status->text().contains(QStringLiteral("terug"), Qt::CaseInsensitive));
+    }
+    {
+        // A fresh window restores the saved jump size.
+        MainWindow window(tmp.path());
+        window.show();
+        QTest::qWaitForWindowExposed(&window);
+        QTest::qWait(20);
+        auto *combo = window.findChild<QComboBox *>(QStringLiteral("transportJumpCombo"));
+        auto *back = window.findChild<QPushButton *>(QStringLiteral("transportJumpBackButton"));
+        auto *forward = window.findChild<QPushButton *>(QStringLiteral("transportJumpForwardButton"));
+        QVERIFY(combo && back && forward);
+        QCOMPARE(combo->currentData().toInt(), 300);
+        QCOMPARE(back->text(), QStringLiteral("−5 min"));
+        QCOMPARE(forward->text(), QStringLiteral("+5 min"));
+        QCOMPARE(window.settings()->jumpSeconds(), 300);
+    }
 }
 
 void TestGui::readerThemeControlsAndFollowManualScroll()

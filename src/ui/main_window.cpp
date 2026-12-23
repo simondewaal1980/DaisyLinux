@@ -613,6 +613,10 @@ bool MainWindow::handleReaderShortcut(QKeyEvent *event)
         session->seekNextHeadingSameOrHigher(key == Qt::Key_PageDown ? +1 : -1);
         return true;
     }
+    if ((key == Qt::Key_Left || key == Qt::Key_Right) && mods == Qt::AltModifier) {
+        reader_->jumpTime(key == Qt::Key_Right ? +1 : -1);
+        return true;
+    }
     if (mods != Qt::NoModifier)
         return false;
 

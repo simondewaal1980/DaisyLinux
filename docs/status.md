@@ -7,10 +7,10 @@ Datum: 23 december 2026.
 De fasen 0 tot en met 5 uit `PLAN.md` zijn in broncode uitgewerkt. De applicatie bouwt
 als `daisyplayer`, de kernbibliotheek `daisy_core` en de GUI-bibliotheek `daisy_ui`
 bouwen schoon met de beschikbare toolchain. Alle zes automatische testreeksen slagen
-(62 testfuncties, inclusief offscreen GUI- en echte WebEngine-tests). Daarnaast is een
-zelfstandige x86_64-AppImage met de app-brede donkere modus, de slaaptimer met aftelling
-en handmatige/automatische bladwijzers gebouwd en getest:
-`dist/DaisyLinux-0.1.0-x86_64.AppImage`.
+(64 testfuncties, inclusief offscreen GUI- en echte WebEngine-tests). Daarnaast is een
+zelfstandige x86_64-AppImage met de app-brede donkere modus, de tijdsprong van
+30 seconden tot 5 minuten, de slaaptimer met aftelling en handmatige/automatische
+bladwijzers gebouwd en getest: `dist/DaisyLinux-0.1.0-x86_64.AppImage`.
 
 Wat in deze omgeving **niet** handmatig geverifieerd kon worden, staat hieronder bij
 "NIET geverifieerd". Er worden geen claims gedaan over volledige compatibiliteit met
@@ -44,7 +44,7 @@ Op een normale ontwikkelmachine met de in de README genoemde `-dev`-pakketten vo
 |---|---|---|
 | 0 — Omgeving en projectskelet | Afgerond | CMake-project, `daisyplayer`, `daisy_core`, `daisy_ui`, testdoel, `.gitignore`, desktopbestand, pictogram, README. Qt-missende modules geven een duidelijke CMake-fout. |
 | 1 — DAISY-kern, import en tijdlijn | Afgerond | Modellen, pakketresolver, veilige ZIP-import, NCC/SMIL-parsers, encoderingdetectie, tekstindex met positiemarkeringen, tijdlijn, diagnostiek, staging/import, synthetische fixtures voor alle zes typen. |
-| 2 — Speler, lezer en navigatie | Afgerond (audiohardware niet handmatig getest) | FFmpeg-decoder met exact trimmen en `atempo`, `QAudioSink`-uitvoer, werkthread met vooruitbuffer, klok uit werkelijk afgespeelde frames, snelheid, volume, dempen, slaaptimers met aftelling, foutherstel, lezer met thema/markering/meescrollen/klikken, navigatieboom, transport, handmatige en automatische bladwijzers, voortgang/hervatten, waarschuwingsoverzicht. |
+| 2 — Speler, lezer en navigatie | Afgerond (audiohardware niet handmatig getest) | FFmpeg-decoder met exact trimmen en `atempo`, `QAudioSink`-uitvoer, werkthread met vooruitbuffer, klok uit werkelijk afgespeelde frames, snelheid, volume, dempen, tijdsprong van 30 seconden tot 5 minuten, slaaptimers met aftelling, foutherstel, lezer met thema/markering/meescrollen/klikken, navigatieboom, transport, handmatige en automatische bladwijzers, voortgang/hervatten, waarschuwingsoverzicht. |
 | 3 — Bibliotheek, catalogus en cover art | Afgerond | SQLite-catalogus met migraties, import via knop/drag-and-drop/opdrachtregel, raster/lijst, zoeken, sorteren, "verder lezen", detail, verwijderen met bevestiging, coverdetectie volgens prioriteit, gegenereerde fallback, bijsnijden/positioneren, herstellen. |
 | 4 — Online bibliotheek, browser, downloads en Google | Afgerond (echte sites/accounts niet getest) | Interne browser met persistent profiel, startpagina met de drie centrale koppelingen, adresbalk/navigatie, permissiebeleid, schema-beperking, downloadbeheer met staging/voortgang/annuleren, automatische DAISY-ZIP-import, covermodus met privacy melding, contextmenu-acties, bronafbeelding openen, thumbnailwaarschuwing, download via browsersessie, voorbeeld/bijsnijden en toepassen. Getest tegen lokale HTTP-server en offscreen WebEngine. |
 | 5 — Afronding, toegankelijkheid en distributie | Afgerond voor zover in deze omgeving mogelijk | Programmatische toegankelijkheidscontroles, toetsenbordflows, contrastthema, foutscenario's, staging-opruiming, desktopintegratie, documentatie, werkende AppImage (`packaging/appimage/`), Flatpak-manifest (template, niet gebouwd), Orca/toetsenbordchecklists. |
@@ -57,9 +57,9 @@ Op een normale ontwikkelmachine met de in de README genoemde `-dev`-pakketten vo
   - `test_daisy_core`: 14 testfuncties
   - `test_security`: 8 testfuncties
   - `test_library`: 9 testfuncties
-  - `test_audio`: 12 testfuncties
+  - `test_audio`: 13 testfuncties
   - `test_browser`: 7 testfuncties
-  - `test_gui`: 12 testfuncties
+  - `test_gui`: 13 testfuncties
 - **DAISY-inhoudstypen:** synthetische fixtures voor `audioOnly`, `audioNcc`,
   `audioPartText`, `audioFullText`, `textPartAudio` en `textNcc` worden ingelezen met de
   verwachte navigatie, phrases, tekstverwijzingen en audio.
@@ -78,9 +78,10 @@ Op een normale ontwikkelmachine met de in de README genoemde `-dev`-pakketten vo
 - **Audio (gesimuleerd):** WAV/MP2/MP3-decodering, exacte clipgrenzen (met tolerantie voor
   codec-vertraging), `atempo` 1,5×/2×/2,5× met behoud van toonhoogte (ook onder een
   Nederlandse locale met komma-decimalen), afspeelklok uit afgespeelde frames,
-  pauzeren/hervatten, zoeken, clipwissels, snelheid, volume, dempen, slaaptimers
-  (inclusief afspeelgebeurtenissen voor automatische bladwijzers), overgeslagen defecte
-  onderdelen en apparaatverlies.
+  pauzeren/hervatten, zoeken, relatieve tijdsprong (vooruit/terug en klemmen op
+  begin/einde van de bekende audiotijdlijn), clipwissels, snelheid, volume, dempen,
+  slaaptimers (inclusief afspeelgebeurtenissen voor automatische bladwijzers),
+  overgeslagen defecte onderdelen en apparaatverlies.
 - **Bibliotheek/import:** atomaire import, deduplicatie op inhoudshash zonder verlies van
   een ander geldig boek, multi-boekkeuze, mappen/ZIP's, EPUB/DAISY 3-weigering,
   codec-diagnostiek (Sigtuna), verwijderen en opruimen van staging; catalogusmigraties
@@ -91,7 +92,9 @@ Op een normale ontwikkelmachine met de in de README genoemde `-dev`-pakketten vo
   melding, 404/annuleren en opruiming.
 - **GUI (offscreen):** importeren, zoeken, raster/lijst, sorteren, "verder lezen",
   openen, markering, navigatieboom, klikken in tekst, interne voetnootlink, toetsenbord
-  (spatie, pijlen, PageUp/PageDown, Shift+PageUp/PageDown, B, Ctrl+PageUp/Down),
+  (spatie, pijlen, PageUp/PageDown, Shift+PageUp/PageDown, B, Ctrl+PageUp/Down,
+  Alt+Pijl links/rechts), tijdsprongkeuzelijst (30 seconden–5 minuten), knoppen
+  terug/vooruit, statusmelding en onthouden van de gekozen spronggrootte,
   handmatige bladwijzer (`B`/knop) en automatische bladwijzers bij afspelen, pauzeren,
   stoppen, slaaptimer en boekuit, slaaptimer-aftelling in de bedieningsbalk,
   voortgang/hervatten met bevestigingsvraag, thema/hoog contrast,
@@ -104,17 +107,20 @@ Op een normale ontwikkelmachine met de in de README genoemde `-dev`-pakketten vo
   lijsten/bomen, tekstweergave en statusregel hebben toegankelijke namen; statustekst
   wordt bijgewerkt en als toegankelijkheidsgebeurtenis gemeld.
 - **AppImage:** `packaging/appimage/build-appimage.sh` bouwt
-  `dist/DaisyLinux-0.1.0-x86_64.AppImage` (224 MB, 550 MB uitgepakt, 234.235.072 bytes)
-  met de themakeuze, slaaptimer-aftelling en handmatige/automatische bladwijzers. De
-  AppDir is gecontroleerd op ontbrekende bibliotheekafhankelijkheden en de ingesloten
-  `daisyplayer` bevat de nieuwe functionaliteit (`Automatische bladwijzer`,
+  `dist/DaisyLinux-0.1.0-x86_64.AppImage` (224 MB, 550 MB uitgepakt, 234.243.264 bytes)
+  met de themakeuze, tijdsprong van 30 seconden tot 5 minuten, slaaptimer-aftelling en
+  handmatige/automatische bladwijzers. De AppDir is gecontroleerd op ontbrekende
+  bibliotheekafhankelijkheden en de ingesloten `daisyplayer` bevat de nieuwe
+  functionaliteit (`Tijdsprong`, `Tijdspronggrootte`,
+  `Spring %1 terug (Alt+pijl links)`, `Automatische bladwijzer`,
   `Handmatige bladwijzer toevoegen`, `Slaaptimer: afspelen gepauzeerd`). `--version` en
-  `--help` werken via de FUSE-mount en via `--appimage-extract-and-run`. De applicatie start in de echte
-  Wayland-sessie (met de meegeleverde `libqwayland.so` en shellintegratie) en onder XCB;
-  het importeren van een ZIP via de opdrachtregel werkte in de AppImage. De interne
-  browser werkte in de echte XCB-sessie met WebEngine-renderer en sandbox, inclusief
-  het laden van `https://example.com/` (TLS). De volledige `test_gui`-suite
-  (12 testfuncties, inclusief `appDarkModeSwitchesAndPersists`,
+  `--help` werken via de FUSE-mount en via `--appimage-extract-and-run`. Een offscreen
+  start met automatische ZIP-import via de opdrachtregel werkte in de AppImage
+  (catalogus en omslag aangemaakt). De applicatie start in de echte Wayland-sessie (met
+  de meegeleverde `libqwayland.so` en shellintegratie) en onder XCB; de interne browser
+  werkte in de echte XCB-sessie met WebEngine-renderer en sandbox, inclusief het laden
+  van `https://example.com/` (TLS). De volledige `test_gui`-suite (13 testfuncties,
+  inclusief `readerTimeJumpControlsAndPersistence`, `appDarkModeSwitchesAndPersists`,
   `readerSleepTimerAndAutomaticBookmarks` en `readerPlaybackKeyboardBookmarksAndProgress`)
   slaagde tegen de AppDir-bibliotheken, -plugins en WebEngine-resources (offscreen,
   `QTWEBENGINE_CHROMIUM_FLAGS=--disable-gpu`).
@@ -170,6 +176,15 @@ Op een normale ontwikkelmachine met de in de README genoemde `-dev`-pakketten vo
   zolang er wordt afgespeeld. Bij pauzeren of wegvallen van de audio-uitgang blijft de
   resterende tijd bevroren. Bij aflopen wordt het afspelen gepauzeerd en volgt een
   automatische bladwijzer met reden `Slaaptimer`.
+- **Tijdsprong:** de bedieningsbalk biedt een keuzelijst met 30 seconden en 1, 2, 3,
+  4 of 5 minuten, knoppen terug/vooruit en de sneltoetsen `Alt+Pijl links` /
+  `Alt+Pijl rechts`. `PlaybackSession::seekByTime()` telt de gekozen seconden op bij de
+  huidige globale audiotijd en klemt op het begin of einde van de bekende audiotijdlijn;
+  bij een sprong voorbij het einde landt de positie op het einde van de laatste
+  afspeelbare clip. De gekozen grootte wordt direct bewaard in
+  `playback/jumpSeconds` (30–300 seconden). Bij boeken zonder afspeelbare audio of
+  zonder bekende tijdlijn zijn de bedieningselementen uitgeschakeld met uitleg in de
+  knopinfo.
 - **Thema en donkere modus:** onder **Weergave → Thema** kiest de gebruiker
   systeemthema volgen, licht of donker; de keuze staat in `appearance/theme`. Een
   expliciet thema of een donker systeemthema gebruikt Qt's Fusion-stijl met een

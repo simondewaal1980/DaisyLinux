@@ -10,6 +10,7 @@
 #include <algorithm>
 #include <atomic>
 #include <chrono>
+#include <cmath>
 #include <condition_variable>
 #include <deque>
 #include <mutex>
@@ -826,6 +827,46 @@ void PlaybackSession::seekToTime(double seconds)
     if (!d_->book)
         return;
     seekTo(positionForTime(d_->book->timeline.phrases, seconds));
+}
+
+void PlaybackSession::seekByTime(double deltaSeconds)
+{
+    if (!d_->book || d_->book->timeline.phrases.isEmpty() ||
+        !std::isfinite(deltaSeconds) || std::abs(deltaSeconds) < 1e-9)
+        return;
+    const auto &phrases = d_->book->timeline.phrases;
+    const double total = totalKnownDuration(phrases);
+    if (total <= 0.0)
+        return; // No known audio timeline to jump through.
+    const double target = globalTime() + deltaSeconds;
+    if (target <= 0.0) {
+        int first = firstPlayablePhrase(phrases);
+        if (first < 0)
+            first = firstNavigablePhrase(phrases);
+        if (first < 0)
+            first = 0;
+        seekToPhrase(first);
+        return;
+    }
+    if (target >= total) {
+        // Land on the end of the last playable clip so a following backward jump
+        // starts from the real end of the timeline.
+        int last = lastPlayablePhrase(phrases);
+        if (last < 0)
+            last = phrases.size() - 1;
+        PlaybackPosition pos = startPositionForPhrase(phrases, last);
+        const Phrase &p = phrases.at(last);
+        for (int ci = p.clips.size() - 1; ci >= 0; --ci) {
+            if (p.clips.at(ci).playable) {
+                pos.clipIndex = ci;
+                pos.offsetSeconds = knownClipDuration(p.clips.at(ci));
+                break;
+            }
+        }
+        seekTo(pos);
+        return;
+    }
+    seekTo(positionForTime(phrases, target));
 }
 
 void PlaybackSession::stepPhrase(int delta)

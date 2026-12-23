@@ -47,6 +47,8 @@ ShortcutsDialog::ShortcutsDialog(QWidget *parent)
         {QStringLiteral("Shift+PageUp / PageDown"), QStringLiteral("Vorige/volgende kop van hetzelfde of hoger niveau")},
         {QStringLiteral("Ctrl+PageUp"), QStringLiteral("Vorige pagina")},
         {QStringLiteral("Ctrl+PageDown"), QStringLiteral("Volgende pagina")},
+        {QStringLiteral("Alt+Pijl links / Alt+Pijl rechts"),
+         QStringLiteral("Tijdsprong terug of vooruit (30 seconden tot 5 minuten, gekozen in de bedieningsbalk)")},
         {QStringLiteral("B"), QStringLiteral("Handmatige bladwijzer toevoegen op de huidige positie")},
         {QStringLiteral("F"), QStringLiteral("Tekst volgen aan- of uitzetten")},
         {QStringLiteral("[ / ]"), QStringLiteral("Afspeelsnelheid lager of hoger")},

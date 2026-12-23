@@ -66,8 +66,9 @@ De lezer bevat:
 - **Boektekst** met markering van de huidige passage. Alleen-audioboeken tonen een grote
   omslag en een uitleg in plaats van tekst.
 - **Bedieningsbalk** onderaan met vorige/volgende passage, afspelen/pauzeren, stoppen,
-  vorige/volgende kop, tijdlijn, snelheid, volume, dempen, slaaptimer (met aflopende
-  tijd) en **Volgende afspeelbare passage**.
+  vorige/volgende kop, tijdlijn, tijdsprong (terug/vooruit met een instelbare sprong van
+  30 seconden tot 5 minuten), **Volgende afspeelbare passage**, snelheid, volume, dempen
+  en slaaptimer (met aflopende tijd).
 
 ### Volgen en klikken
 
@@ -90,12 +91,18 @@ De lezer bevat:
 - **Alleen audio:** de grote omslag en navigatie zijn beschikbaar; gebruik de
   navigatieboom en bedieningsbalk. Er is geen tekst om te markeren.
 
-### Snelheid, volume en slaaptimer
+### Snelheid, volume, tijdsprong en slaaptimer
 
 - **Snelheid:** 0,5× tot 3× met behoud van stemhoogte via FFmpeg `atempo`. Ontbreekt het
   `atempo`-filter in de FFmpeg-build, dan blijft 1× werken en is de keuzelijst
   uitgeschakeld met uitleg in de knopinfo.
 - **Volume/dempen:** met de schuif en de knop **Dempen** (of toets `M`).
+- **Tijdsprong:** kies in de keuzelijst **Tijdsprong** een spronggrootte van
+  30 seconden, 1, 2, 3, 4 of 5 minuten. Gebruik daarna de knoppen links en rechts van de
+  keuzelijst (bijvoorbeeld `−30 s` en `+30 s`, of `−5 min` en `+5 min`) of de toetsen
+  `Alt+Pijl links` en `Alt+Pijl rechts` om terug of vooruit te springen. De gekozen
+  grootte wordt onthouden tussen sessies. Bij het begin of einde van het boek stopt de
+  sprong op de grens; bij alleen-tekstboeken is de tijdsprong uitgeschakeld.
 - **Slaaptimer:** kies in de keuzelijst **Slaaptimer** "Na huidige passage", "5 minuten",
   "15 minuten", "30 minuten" of "60 minuten". Naast de keuzelijst loopt de resterende
   tijd mee (bijvoorbeeld "nog 4:37"); de timer loopt alleen tijdens afspelen en pauzeert
@@ -114,6 +121,7 @@ Zie het overzicht in de applicatie via `F1` of Help → Sneltoetsen. De belangri
 | PageUp/PageDown | Vorige/volgende kop |
 | Shift+PageUp/PageDown | Vorige/volgende kop van hetzelfde of hoger niveau |
 | Ctrl+PageUp/PageDown | Vorige/volgende pagina |
+| Alt+Pijl links / Alt+Pijl rechts | Tijdsprong terug / vooruit (gekozen grootte) |
 | `B` | Handmatige bladwijzer toevoegen |
 | `F` | Tekst volgen aan/uit |
 | `[` / `]` | Snelheid lager/hoger |

@@ -149,6 +149,16 @@ void Settings::setMuted(bool muted)
     settings_->setValue(QStringLiteral("audio/muted"), muted);
 }
 
+int Settings::jumpSeconds() const
+{
+    return qBound(30, settings_->value(QStringLiteral("playback/jumpSeconds"), 30).toInt(), 300);
+}
+
+void Settings::setJumpSeconds(int seconds)
+{
+    settings_->setValue(QStringLiteral("playback/jumpSeconds"), qBound(30, seconds, 300));
+}
+
 QString Settings::libraryViewMode() const
 {
     return settings_->value(QStringLiteral("library/viewMode"), QStringLiteral("grid")).toString();

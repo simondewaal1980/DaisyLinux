@@ -122,6 +122,7 @@ private slots:
     void decoderMp2Mp3();
     void decoderUnsupportedAndInvalid();
     void sessionPlayPauseSeekAndClock();
+    void sessionTimeJump();
     void sessionSpeedAndVolume();
     void sessionPlaybackLifecycleEvents();
     void sessionSleepTimers();
@@ -549,6 +550,57 @@ void TestAudio::sessionPlayPauseSeekAndClock()
     session.seekToTime(0.75);
     QCOMPARE(session.position().phraseIndex, 2);
     QVERIFY(std::abs(session.position().offsetSeconds - 0.05) < 0.001);
+}
+
+void TestAudio::sessionTimeJump()
+{
+    QTemporaryDir tmp;
+    auto loaded = makeFixtureBook(tmp);
+    QVERIFY(loaded->valid);
+    PlaybackSession session;
+    session.setDecoderFactory([] { return std::make_unique<SyntheticDecoder>(); });
+    auto *fake = new FakeAudioOutput;
+    fake->setCapacityFrames(8820);
+    session.setAudioOutput(std::unique_ptr<AudioOutput>(fake));
+    session.setBook(loaded);
+    const double knownTotal = totalKnownDuration(loaded->timeline.phrases);
+    QVERIFY(std::abs(knownTotal - 1.3) < 1e-3);
+    QVERIFY(session.totalTime() >= knownTotal);
+
+    session.seekToTime(0.3);
+    QVERIFY(std::abs(session.globalTime() - 0.3) < 1e-3);
+    session.seekByTime(0.3);
+    QVERIFY(std::abs(session.globalTime() - 0.6) < 1e-3);
+    session.seekByTime(-0.5);
+    QVERIFY(std::abs(session.globalTime() - 0.1) < 1e-3);
+
+    // Large jumps are clamped to the end/start of the known audio timeline.
+    session.seekByTime(30.0);
+    QVERIFY(std::abs(session.globalTime() - knownTotal) < 1e-3);
+    QCOMPARE(session.position().phraseIndex, 3);
+    session.seekByTime(-300.0);
+    QCOMPARE(session.position().phraseIndex, 0);
+    QCOMPARE(session.position().clipIndex, 0);
+    QCOMPARE(session.position().offsetSeconds, 0.0);
+    QCOMPARE(session.globalTime(), 0.0);
+
+    // Relative jumping also works while playing and keeps playback active.
+    session.seekToTime(0.2);
+    session.play();
+    QVERIFY(session.isPlaying());
+    session.seekByTime(0.55); // 0.75 s -> phrase 2, offset 0.05 s
+    QVERIFY(session.isPlaying());
+    QVERIFY(std::abs(session.globalTime() - 0.75) < 1e-3);
+    QCOMPARE(session.position().phraseIndex, 2);
+    QVERIFY(std::abs(session.position().offsetSeconds - 0.05) < 1e-3);
+
+    // Zero delta is a no-op; a session without a book also does nothing.
+    session.seekByTime(0.0);
+    QVERIFY(std::abs(session.globalTime() - 0.75) < 1e-3);
+    session.stop();
+    PlaybackSession empty;
+    empty.seekByTime(30.0);
+    QCOMPARE(empty.globalTime(), 0.0);
 }
 
 void TestAudio::sessionSpeedAndVolume()

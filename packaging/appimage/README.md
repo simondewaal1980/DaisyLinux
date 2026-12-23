@@ -76,10 +76,12 @@ de Chromium-sandbox niet uit.
 
 De meegeleverde AppImage (`DaisyLinux-0.1.0-x86_64.AppImage`, ongeveer 224 MB) is op
 23 december 2026 opnieuw gebouwd met de app-brede donkere modus (**Weergave → Thema →
-Donkere modus**), de **slaaptimer met aftelling** en **handmatige en automatische
-bladwijzers** (automatisch bij afspelen, pauzeren, stoppen, slaaptimer en boekuit). De
-AppImage is getest op Ubuntu 26.04 x86_64 (KDE, Wayland-sessie) met Qt 6.10.2,
-FFmpeg 8.0.1, libarchive 3.8.5 en GCC 15.2:
+Donkere modus**), de **tijdsprong van 30 seconden tot 5 minuten** (keuzelijst,
+knoppen terug/vooruit, `Alt+Pijl links`/`Alt+Pijl rechts` en onthouden grootte), de
+**slaaptimer met aftelling** en **handmatige en automatische bladwijzers** (automatisch
+bij afspelen, pauzeren, stoppen, slaaptimer en boekuit). De AppImage is getest op
+Ubuntu 26.04 x86_64 (KDE, Wayland-sessie) met Qt 6.10.2, FFmpeg 8.0.1, libarchive 3.8.5
+en GCC 15.2:
 
 - `--version` en `--help` via zowel de FUSE-mount als `--appimage-extract-and-run`;
 - starten in een echte Wayland-sessie (gebruikt de meegeleverde `libqwayland.so` en
@@ -89,12 +91,13 @@ FFmpeg 8.0.1, libarchive 3.8.5 en GCC 15.2:
   navigatie naar `https://example.com/` (TLS via de meegeleverde NSS/OpenSSL-stack);
 - offscreen opstartcontrole met automatische import via de opdrachtregel; de aangemaakte
   catalogus heeft schemaversie 3 met de nieuwe `kind`-kolom voor bladwijzers;
-- de volledige `test_gui`-suite (12 testfuncties, inclusief de donkere-modus-test,
-  slaaptimer-aftelling en automatische/handmatige bladwijzers) tegen de
-  bibliotheken, plugins en WebEngine-resources uit de AppDir, offscreen met
+- de volledige `test_gui`-suite (13 testfuncties, inclusief de tijdsprongtest,
+  donkere-modus-test, slaaptimer-aftelling en automatische/handmatige bladwijzers) tegen
+  de bibliotheken, plugins en WebEngine-resources uit de AppDir, offscreen met
   `QTWEBENGINE_CHROMIUM_FLAGS=--disable-gpu` (zoals ook in CTest); de ingesloten
   `daisyplayer` is gecontroleerd op de aanwezigheid van de nieuwe functionaliteit
-  (`Automatische bladwijzer`, `Handmatige bladwijzer toevoegen`, slaaptimerstatus);
+  (`Tijdsprong`, `Tijdspronggrootte`, `Alt+pijl links`/`rechts`,
+  `Automatische bladwijzer`, `Handmatige bladwijzer toevoegen`, slaaptimerstatus);
 - geen onresolveerbare bibliotheekafhankelijkheden in de AppDir.
 
 ## Beperkingen

@@ -345,6 +345,7 @@ void TestLibrary::settingsPersistenceAndTheme()
         s.setReaderTheme(theme);
         s.setVolume(0.65);
         s.setMuted(true);
+        s.setJumpSeconds(300);
         s.setLibraryViewMode(QStringLiteral("list"));
         s.setLibrarySort(QStringLiteral("author"));
         s.setLastBookId(QStringLiteral("book-xyz"));
@@ -362,6 +363,7 @@ void TestLibrary::settingsPersistenceAndTheme()
         QCOMPARE(appThemeFromString(QStringLiteral("onbekend")), AppTheme::System);
         QCOMPARE(s.volume(), 0.65);
         QCOMPARE(s.muted(), true);
+        QCOMPARE(s.jumpSeconds(), 300);
         QCOMPARE(s.libraryViewMode(), QStringLiteral("list"));
         QCOMPARE(s.librarySort(), QStringLiteral("author"));
         QCOMPARE(s.lastBookId(), QStringLiteral("book-xyz"));
@@ -385,6 +387,10 @@ void TestLibrary::settingsPersistenceAndTheme()
         t.backgroundColor = QStringLiteral("#badbad");
         t.highContrast = true;
         s.setReaderTheme(t);
+        s.setJumpSeconds(5);
+        QCOMPARE(s.jumpSeconds(), 30);
+        s.setJumpSeconds(999);
+        QCOMPARE(s.jumpSeconds(), 300);
         const ReaderTheme r = s.readerTheme();
         QCOMPARE(r.fontSize, 48);
         QCOMPARE(r.lineHeight, 3.0);

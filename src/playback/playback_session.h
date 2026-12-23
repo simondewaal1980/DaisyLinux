@@ -64,6 +64,9 @@ public:
     void seekTo(const PlaybackPosition &pos);
     void seekToPhrase(int phraseIndex);
     void seekToTime(double seconds);
+    /// Jump forwards/backwards relative to the current global playback time, clamped
+    /// to the beginning and end of the book's known audio timeline.
+    void seekByTime(double deltaSeconds);
     void stepPhrase(int delta);
     void seekNextHeading(int direction);
     void seekNextHeadingSameOrHigher(int direction);

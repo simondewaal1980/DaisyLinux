@@ -26,8 +26,10 @@ De uitvoerbare applicatie heet `daisyplayer`.
   volgen de keuze; hoog contrast en eigen lezerkleuren blijven leidend.
 - **Audio:** streaming decoderen met FFmpeg in een werkthread, vooruitbuffering,
   naadloze clip- en passagewissels, exact zoeken binnen clips, snelheid 0,5×–3× met
-  behoud van stemhoogte (`atempo`), volume, dempen, slaaptimer (na de huidige passage of
-  na 5/15/30/60 minuten, met aftelling) en foutherstel bij wegvallende audio-uitgang.
+  behoud van stemhoogte (`atempo`), volume, dempen, tijdsprong van 30 seconden tot
+  5 minuten terug of vooruit (gekozen grootte wordt onthouden), slaaptimer (na de
+  huidige passage of na 5/15/30/60 minuten, met aftelling) en foutherstel bij
+  wegvallende audio-uitgang.
 - **Ondersteunde audio:** PCM-WAV, MP2 en MP3 via de FFmpeg-bibliotheken. WAV-ADPCM
   werkt voor zover de FFmpeg-build dat ondersteunt. Het verouderde Sigtuna-ADPCM2 wordt
   gedetecteerd en met een duidelijke melding overgeslagen.
@@ -131,8 +133,9 @@ chmod +x dist/DaisyLinux-0.1.0-x86_64.AppImage
 
 De AppImage bundelt de applicatie, Qt 6 (inclusief WebEngine, plugins, resources en
 locales), FFmpeg en libarchive; er zijn geen installatierechten nodig. De app-brede
-themakeuze (systeem, licht of donkere modus onder **Weergave → Thema**) is in de
-AppImage inbegrepen. Zonder FUSE werkt `--appimage-extract-and-run`. De AppImage is
+themakeuze (systeem, licht of donkere modus onder **Weergave → Thema**), de tijdsprong
+van 30 seconden tot 5 minuten, de slaaptimer en de bladwijzers zijn in de AppImage
+inbegrepen. Zonder FUSE werkt `--appimage-extract-and-run`. De AppImage is
 gebouwd en getest op Ubuntu 26.04 x86_64; voor oudere distributies (met een oudere
 glibc) moet hij daar opnieuw worden gebouwd.
 
@@ -167,10 +170,10 @@ Testreeksen:
 |---|---|
 | `test_daisy_core` | klokparser, URI-resolutie, encoderingen, NCC/SMIL, alle zes inhoudstypen, tijdlijnvolgorde, tekstindex (geneste elementen, tabellen, lijsten, niet-ASCII) |
 | `test_security` | ZIP-slip, symlinks, dubbele entries, zipbom, XXE, XHTML-sanitering, padescapes, afbeeldingsvalidatie, bestandsnamen van downloads |
-| `test_library` | SQLite CRUD, migraties v1→v2→v3, handmatige/automatische bladwijzers, instellingen, coverprioriteit (incl. ID3 APIC), atomaire import, deduplicatie, multi-boekkeuze, codec-diagnostiek, verwijderen |
-| `test_audio` | FFmpeg-decoder (WAV/MP2/MP3, trimmen, snelheid/`atempo`), FakeAudioOutput, afspeelklok, pauzeren, zoeken, clipwissels, snelheid, slaaptimers, afspeelgebeurtenissen voor automatische bladwijzers, apparaatverlies |
+| `test_library` | SQLite CRUD, migraties v1→v2→v3, handmatige/automatische bladwijzers, instellingen (incl. tijdspronggrootte), coverprioriteit (incl. ID3 APIC), atomaire import, deduplicatie, multi-boekkeuze, codec-diagnostiek, verwijderen |
+| `test_audio` | FFmpeg-decoder (WAV/MP2/MP3, trimmen, snelheid/`atempo`), FakeAudioOutput, afspeelklok, pauzeren, zoeken, relatieve tijdsprong, clipwissels, snelheid, slaaptimers, afspeelgebeurtenissen voor automatische bladwijzers, apparaatverlies |
 | `test_browser` | startpagina/links, coverzoeker-hulpen, lokale HTTP-server, download/import, coverdoel, annuleren, foutpaden, WebEngine-adapter, staging-opruiming |
-| `test_gui` | offscreen GUI-flows: importeren, zoeken, raster/lijst, openen, markeren, navigatie, klikken in tekst, toetsenbord, handmatige en automatische bladwijzers, slaaptimer met aftelling, voortgang/hervatten, thema, donkere modus, covers, dialogen, waarschuwingen, browser-startpagina, echte WebEngine-download en verwijderen |
+| `test_gui` | offscreen GUI-flows: importeren, zoeken, raster/lijst, openen, markeren, navigatie, klikken in tekst, toetsenbord, tijdsprongknoppen en -sneltoetsen, handmatige en automatische bladwijzers, slaaptimer met aftelling, voortgang/hervatten, thema, donkere modus, covers, dialogen, waarschuwingen, browser-startpagina, echte WebEngine-download en verwijderen |
 
 Zie [`docs/status.md`](docs/status.md) voor de actuele testresultaten en wat niet in deze
 omgeving geverifieerd kon worden.
@@ -192,6 +195,7 @@ omgeving geverifieerd kon worden.
 | PageUp / PageDown | Vorige / volgende kop |
 | Shift+PageUp / Shift+PageDown | Vorige / volgende kop van hetzelfde of hoger niveau |
 | Ctrl+PageUp / Ctrl+PageDown | Vorige / volgende pagina |
+| Alt+Pijl links / Alt+Pijl rechts | Tijdsprong terug / vooruit (30 seconden–5 minuten) |
 | `B` | Handmatige bladwijzer toevoegen |
 | `F` | Tekst volgen aan/uit |
 | `[` / `]` | Snelheid lager / hoger |

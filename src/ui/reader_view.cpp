@@ -413,6 +413,14 @@ ReaderView::ReaderView(Catalog *catalog, CoverManager *covers, Settings *setting
     session_ = new PlaybackSession(this);
     buildUi();
     transport_->setSession(session_);
+    if (settings_)
+        transport_->setJumpSeconds(settings_->jumpSeconds());
+    connect(transport_, &TransportBar::jumpSecondsChanged, this, [this](int seconds) {
+        if (settings_) {
+            settings_->setJumpSeconds(seconds);
+            settings_->sync();
+        }
+    });
 
     connect(session_, &PlaybackSession::phraseChanged, this, &ReaderView::onPhraseChanged);
     connect(session_, &PlaybackSession::stateChanged, this, &ReaderView::onSessionStateChanged);
@@ -1655,6 +1663,12 @@ void ReaderView::decreaseSpeed()
     }
     session_->setSpeed(prev);
     emit statusMessage(QStringLiteral("Snelheid %1×.").arg(prev));
+}
+
+void ReaderView::jumpTime(int direction)
+{
+    if (transport_)
+        transport_->jumpTime(direction);
 }
 
 void ReaderView::toggleMute()

@@ -1,6 +1,7 @@
 #include "ui/transport_bar.h"
 
 #include "core/clock.h"
+#include "playback/planner.h"
 
 #include <QHBoxLayout>
 #include <QSignalBlocker>
@@ -10,6 +11,27 @@
 #include <cmath>
 
 namespace daisy {
+
+namespace {
+
+QString jumpAmountLabel(int seconds)
+{
+    if (seconds < 60)
+        return QStringLiteral("%1 seconden").arg(seconds);
+    if (seconds == 60)
+        return QStringLiteral("1 minuut");
+    return QStringLiteral("%1 minuten").arg(seconds / 60);
+}
+
+QString jumpButtonLabel(int seconds, bool forward)
+{
+    const QString prefix = forward ? QStringLiteral("+") : QStringLiteral("−");
+    if (seconds < 60)
+        return prefix + QStringLiteral("%1 s").arg(seconds);
+    return prefix + QStringLiteral("%1 min").arg(seconds / 60);
+}
+
+} // namespace
 
 TransportBar::TransportBar(QWidget *parent)
     : QWidget(parent)
@@ -68,6 +90,37 @@ TransportBar::TransportBar(QWidget *parent)
     row1->addWidget(positionSlider_, 1);
 
     auto *row2 = new QHBoxLayout;
+    auto *jumpLabel = new QLabel(QStringLiteral("Tijdsprong:"), this);
+    jumpCombo_ = new QComboBox(this);
+    jumpCombo_->setObjectName(QStringLiteral("transportJumpCombo"));
+    jumpCombo_->setAccessibleName(QStringLiteral("Tijdspronggrootte"));
+    jumpCombo_->addItem(QStringLiteral("30 seconden"), 30);
+    jumpCombo_->addItem(QStringLiteral("1 minuut"), 60);
+    jumpCombo_->addItem(QStringLiteral("2 minuten"), 120);
+    jumpCombo_->addItem(QStringLiteral("3 minuten"), 180);
+    jumpCombo_->addItem(QStringLiteral("4 minuten"), 240);
+    jumpCombo_->addItem(QStringLiteral("5 minuten"), 300);
+    jumpCombo_->setToolTip(QStringLiteral("Kies de grootte van de tijdsprong (30 seconden tot 5 minuten)."));
+    jumpCombo_->setAccessibleDescription(jumpCombo_->toolTip());
+    jumpLabel->setBuddy(jumpCombo_);
+
+    jumpBackButton_ = new QPushButton(QStringLiteral("−30 s"), this);
+    jumpBackButton_->setObjectName(QStringLiteral("transportJumpBackButton"));
+    connect(jumpBackButton_, &QPushButton::clicked, this, [this]() { jumpTime(-1); });
+    jumpForwardButton_ = new QPushButton(QStringLiteral("+30 s"), this);
+    jumpForwardButton_->setObjectName(QStringLiteral("transportJumpForwardButton"));
+    connect(jumpForwardButton_, &QPushButton::clicked, this, [this]() { jumpTime(+1); });
+    connect(jumpCombo_, &QComboBox::currentIndexChanged, this, [this](int) {
+        updateJumpControls();
+        emit jumpSecondsChanged(jumpSeconds());
+    });
+
+    row2->addWidget(jumpLabel);
+    row2->addWidget(jumpBackButton_);
+    row2->addWidget(jumpCombo_);
+    row2->addWidget(jumpForwardButton_);
+    row2->addSpacing(12);
+
     skipButton_ = new QPushButton(QStringLiteral("Volgende afspeelbare passage"), this);
     skipButton_->setObjectName(QStringLiteral("transportSkipButton"));
     skipButton_->setAccessibleName(QStringLiteral("Volgende afspeelbare passage"));
@@ -79,7 +132,9 @@ TransportBar::TransportBar(QWidget *parent)
             emit statusMessage(QStringLiteral("Geen volgende afspeelbare passage gevonden."));
     });
     row2->addWidget(skipButton_);
-    row2->addSpacing(8);
+    row2->addStretch(1);
+
+    auto *row3 = new QHBoxLayout;
     auto *speedLabel = new QLabel(QStringLiteral("Snelheid:"), this);
     speedCombo_ = new QComboBox(this);
     speedCombo_->setObjectName(QStringLiteral("transportSpeedCombo"));
@@ -131,20 +186,21 @@ TransportBar::TransportBar(QWidget *parent)
     sleepCountdownTimer_->setInterval(250);
     connect(sleepCountdownTimer_, &QTimer::timeout, this, &TransportBar::updateSleepStatus);
 
-    row2->addWidget(speedLabel);
-    row2->addWidget(speedCombo_);
-    row2->addSpacing(12);
-    row2->addWidget(volumeLabel);
-    row2->addWidget(volumeSlider_);
-    row2->addWidget(muteButton_);
-    row2->addSpacing(12);
-    row2->addWidget(sleepLabel);
-    row2->addWidget(sleepCombo_);
-    row2->addWidget(sleepStatusLabel_);
-    row2->addStretch(1);
+    row3->addWidget(speedLabel);
+    row3->addWidget(speedCombo_);
+    row3->addSpacing(12);
+    row3->addWidget(volumeLabel);
+    row3->addWidget(volumeSlider_);
+    row3->addWidget(muteButton_);
+    row3->addSpacing(12);
+    row3->addWidget(sleepLabel);
+    row3->addWidget(sleepCombo_);
+    row3->addWidget(sleepStatusLabel_);
+    row3->addStretch(1);
 
     root->addLayout(row1);
     root->addLayout(row2);
+    root->addLayout(row3);
 
     connect(prevButton_, &QPushButton::clicked, this, [this]() {
         if (session_) session_->stepPhrase(-1);
@@ -259,6 +315,85 @@ void TransportBar::refreshAll()
     updateSleepStatus();
 }
 
+int TransportBar::jumpSeconds() const
+{
+    return jumpCombo_ ? jumpCombo_->currentData().toInt() : 30;
+}
+
+void TransportBar::setJumpSeconds(int seconds)
+{
+    if (!jumpCombo_ || jumpCombo_->count() == 0)
+        return;
+    int index = jumpCombo_->findData(seconds);
+    if (index < 0) {
+        int bestDiff = std::abs(jumpCombo_->itemData(0).toInt() - seconds);
+        index = 0;
+        for (int i = 1; i < jumpCombo_->count(); ++i) {
+            const int diff = std::abs(jumpCombo_->itemData(i).toInt() - seconds);
+            if (diff < bestDiff) {
+                bestDiff = diff;
+                index = i;
+            }
+        }
+    }
+    {
+        QSignalBlocker b(jumpCombo_);
+        jumpCombo_->setCurrentIndex(index);
+    }
+    updateJumpControls();
+}
+
+void TransportBar::jumpTime(int direction)
+{
+    if (!session_ || direction == 0)
+        return;
+    if (!session_->book() || !session_->hasPlayableAudio()) {
+        emit statusMessage(QStringLiteral("Geen audio beschikbaar om in de tijd te springen."));
+        return;
+    }
+    const int seconds = jumpSeconds();
+    const double before = session_->globalTime();
+    session_->seekByTime(direction * static_cast<double>(seconds));
+    const double after = session_->globalTime();
+    if (std::abs(after - before) < 1e-6) {
+        emit statusMessage(direction < 0 ? QStringLiteral("Begin van het boek bereikt.")
+                                         : QStringLiteral("Einde van het boek bereikt."));
+        return;
+    }
+    emit statusMessage(QStringLiteral("Tijdsprong: %1 %2.")
+                           .arg(jumpAmountLabel(seconds),
+                                direction > 0 ? QStringLiteral("vooruit") : QStringLiteral("terug")));
+}
+
+void TransportBar::updateJumpControls()
+{
+    if (!jumpBackButton_ || !jumpForwardButton_ || !jumpCombo_)
+        return;
+    const int seconds = jumpSeconds();
+    const QString amount = jumpAmountLabel(seconds);
+    jumpBackButton_->setText(jumpButtonLabel(seconds, false));
+    jumpForwardButton_->setText(jumpButtonLabel(seconds, true));
+    jumpBackButton_->setAccessibleName(QStringLiteral("Tijdsprong: %1 terug").arg(amount));
+    jumpForwardButton_->setAccessibleName(QStringLiteral("Tijdsprong: %1 vooruit").arg(amount));
+
+    const bool hasBook = session_ && session_->book() != nullptr;
+    const bool audio = hasBook && session_->hasPlayableAudio();
+    const bool canJump = audio && totalKnownDuration(session_->book()->timeline.phrases) > 0.0;
+    QString disabledText;
+    if (!hasBook)
+        disabledText = QStringLiteral("Open een boek met audio om in de tijd te springen.");
+    else if (!audio)
+        disabledText = QStringLiteral("Geen audio beschikbaar om in de tijd te springen.");
+    else
+        disabledText = QStringLiteral("De audiotijdlijn van dit boek heeft geen bekende duur.");
+    jumpBackButton_->setToolTip(
+        canJump ? QStringLiteral("Spring %1 terug (Alt+pijl links)").arg(amount) : disabledText);
+    jumpForwardButton_->setToolTip(
+        canJump ? QStringLiteral("Spring %1 vooruit (Alt+pijl rechts)").arg(amount) : disabledText);
+    jumpBackButton_->setAccessibleDescription(jumpBackButton_->toolTip());
+    jumpForwardButton_->setAccessibleDescription(jumpForwardButton_->toolTip());
+}
+
 void TransportBar::updateEnabledState()
 {
     const bool hasBook = session_ && session_->book() != nullptr;
@@ -276,6 +411,10 @@ void TransportBar::updateEnabledState()
         skipButton_->setEnabled(audio);
         skipButton_->setToolTip(audio ? QStringLiteral("Sla niet-afspeelbare of ontbrekende passages over")
                                       : QStringLiteral("Geen audio beschikbaar om naar een volgende afspeelbare passage te gaan."));
+        const bool canJump = audio && totalKnownDuration(session_->book()->timeline.phrases) > 0.0;
+        jumpCombo_->setEnabled(canJump);
+        jumpBackButton_->setEnabled(canJump);
+        jumpForwardButton_->setEnabled(canJump);
         const bool hasPhrases = !session_->book()->timeline.phrases.isEmpty();
         prevButton_->setEnabled(hasPhrases);
         nextButton_->setEnabled(hasPhrases);
@@ -296,12 +435,16 @@ void TransportBar::updateEnabledState()
         muteButton_->setEnabled(false);
         sleepCombo_->setEnabled(false);
         skipButton_->setEnabled(false);
+        jumpCombo_->setEnabled(false);
+        jumpBackButton_->setEnabled(false);
+        jumpForwardButton_->setEnabled(false);
         prevButton_->setEnabled(false);
         nextButton_->setEnabled(false);
         prevHeadingButton_->setEnabled(false);
         nextHeadingButton_->setEnabled(false);
     }
     positionSlider_->setEnabled(hasBook && !session_->book()->timeline.phrases.isEmpty());
+    updateJumpControls();
 }
 
 void TransportBar::updatePlayButton()

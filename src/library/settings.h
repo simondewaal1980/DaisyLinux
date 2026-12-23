@@ -53,6 +53,10 @@ public:
     bool muted() const;
     void setMuted(bool muted);
 
+    /// Time-jump size in seconds (30-300), persisted under playback/jumpSeconds.
+    int jumpSeconds() const;
+    void setJumpSeconds(int seconds);
+
     QString libraryViewMode() const;
     void setLibraryViewMode(const QString &mode);
     QString librarySort() const;

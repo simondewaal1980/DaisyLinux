@@ -59,6 +59,7 @@ public:
     void removeSelectedBookmark();
     void increaseSpeed();
     void decreaseSpeed();
+    void jumpTime(int direction);
     void toggleMute();
 
 signals:

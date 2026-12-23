@@ -20,8 +20,15 @@ public:
     void setSession(PlaybackSession *session);
     void refreshAll();
 
+    /// Selected time-jump size in seconds (30-300).
+    int jumpSeconds() const;
+    void setJumpSeconds(int seconds);
+    /// Jump by the selected amount; direction -1 = backwards, +1 = forwards.
+    void jumpTime(int direction);
+
 signals:
     void statusMessage(const QString &message);
+    void jumpSecondsChanged(int seconds);
 
 private slots:
     void onStateChanged(PlaybackSession::State state);
@@ -39,6 +46,7 @@ private:
     void updatePositionDisplay();
     void updatePlayButton();
     void updateEnabledState();
+    void updateJumpControls();
     void updateTimeLabels();
     void syncSleepComboToSession();
 
@@ -48,6 +56,9 @@ private:
     QPushButton *stopButton_ = nullptr;
     QPushButton *nextButton_ = nullptr;
     QPushButton *skipButton_ = nullptr;
+    QPushButton *jumpBackButton_ = nullptr;
+    QPushButton *jumpForwardButton_ = nullptr;
+    QComboBox *jumpCombo_ = nullptr;
     QPushButton *prevHeadingButton_ = nullptr;
     QPushButton *nextHeadingButton_ = nullptr;
     QLabel *timeLabel_ = nullptr;
