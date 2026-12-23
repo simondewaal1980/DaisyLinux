@@ -25,6 +25,7 @@ class TestLibrary : public QObject {
     Q_OBJECT
 private slots:
     void catalogCrudProgressAndBookmarks();
+    void catalogLimitsAutomaticBookmarks();
     void catalogMigratesV1Database();
     void catalogMigratesV2Database();
     void settingsPersistenceAndTheme();
@@ -186,6 +187,54 @@ void TestLibrary::catalogCrudProgressAndBookmarks()
     QVERIFY(cat2.bookmarks(b.id).isEmpty());
     QVERIFY(!cat2.loadProgress(b.id).has_value());
     QCOMPARE(cat2.allBooks().size(), 1);
+}
+
+void TestLibrary::catalogLimitsAutomaticBookmarks()
+{
+    QTemporaryDir tmp;
+    const QString dbPath = tmp.filePath(QStringLiteral("cat.sqlite"));
+    Catalog cat(QStringLiteral("test-cat-auto-limit"));
+    QString err;
+    QVERIFY2(cat.open(dbPath, &err), qPrintable(err));
+    const Book b = sampleBook(QStringLiteral("limit1"), QStringLiteral("limit-hash"));
+    QVERIFY2(cat.upsertBook(b, &err), qPrintable(err));
+
+    Bookmark manual;
+    manual.bookId = b.id;
+    manual.kind = BookmarkKind::Manual;
+    manual.label = QStringLiteral("Vast");
+    manual.position = PlaybackPosition{0, 0, 0.0};
+    manual.created = QDateTime::fromString(QStringLiteral("2026-01-01T00:00:00Z"), Qt::ISODate);
+    QVERIFY(cat.addBookmark(manual, &err) > 0);
+
+    for (int i = 0; i < 7; ++i) {
+        Bookmark autoBm;
+        autoBm.bookId = b.id;
+        autoBm.kind = BookmarkKind::Automatic;
+        autoBm.label = QStringLiteral("Auto %1").arg(i);
+        autoBm.position = PlaybackPosition{i + 1, 0, 0.0};
+        autoBm.created = manual.created.addSecs(i + 1);
+        QVERIFY2(cat.addBookmark(autoBm, &err) > 0, qPrintable(err));
+    }
+
+    const auto marks = cat.bookmarks(b.id);
+    int automatic = 0;
+    QStringList autoLabels;
+    bool hasManual = false;
+    for (const Bookmark &bm : marks) {
+        if (bm.isAutomatic()) {
+            ++automatic;
+            autoLabels << bm.label;
+        } else if (bm.kind == BookmarkKind::Manual && bm.label == QLatin1String("Vast")) {
+            hasManual = true;
+        }
+    }
+    QCOMPARE(automatic, Catalog::kMaxAutomaticBookmarksPerBook);
+    QVERIFY(hasManual);
+    for (int i = 2; i < 7; ++i)
+        QVERIFY2(autoLabels.contains(QStringLiteral("Auto %1").arg(i)), qPrintable(autoLabels.join(QLatin1String(", "))));
+    QVERIFY(!autoLabels.contains(QStringLiteral("Auto 0")));
+    QVERIFY(!autoLabels.contains(QStringLiteral("Auto 1")));
 }
 
 void TestLibrary::catalogMigratesV1Database()

@@ -17,7 +17,9 @@ De uitvoerbare applicatie heet `daisyplayer`.
   pagina, percentage, tijd, bladwijzers en "verder lezen".
 - **Bladwijzers:** één handmatige functie (knop of `B`) en één automatische functie die
   bij afspelen, pauzeren, stoppen, het einde van het boek en de slaaptimer de positie
-  vastlegt. Beide soorten zijn herkenbaar gelabeld en te openen of te verwijderen.
+  vastlegt. Er worden maximaal 5 automatische bladwijzers per boek bewaard; de oudste
+  vervalt bij een nieuwe. Beide soorten zijn herkenbaar gelabeld en te openen of te
+  verwijderen.
 - **Weergave:** lettergrootte, regelhoogte, letterafstand, kolombreedte, tekst- en
   achtergrondkleur en een hoog-contrastthema.
 - **Licht/donker thema:** app-brede **Donkere modus** plus licht thema en
@@ -28,7 +30,7 @@ De uitvoerbare applicatie heet `daisyplayer`.
   naadloze clip- en passagewissels, exact zoeken binnen clips, snelheid 0,5×–3× met
   behoud van stemhoogte (`atempo`), volume, dempen, tijdsprong van 30 seconden tot
   5 minuten terug of vooruit (gekozen grootte wordt onthouden), slaaptimer (na de
-  huidige passage of na 5/15/30/60 minuten, met aftelling) en foutherstel bij
+  huidige passage of na 5/15/30/60/90/120 minuten, met aftelling) en foutherstel bij
   wegvallende audio-uitgang.
 - **Ondersteunde audio:** PCM-WAV, MP2 en MP3 via de FFmpeg-bibliotheken. WAV-ADPCM
   werkt voor zover de FFmpeg-build dat ondersteunt. Het verouderde Sigtuna-ADPCM2 wordt
@@ -128,9 +130,9 @@ Een kant-en-klare x86_64-AppImage staat in `dist/` en als asset bij de
 [GitHub-release](https://github.com/simondewaal1980/DaisyLinux/releases):
 
 ```bash
-chmod +x dist/DaisyLinux-0.1.0-x86_64.AppImage
-./dist/DaisyLinux-0.1.0-x86_64.AppImage
-./dist/DaisyLinux-0.1.0-x86_64.AppImage /pad/naar/boek.zip
+chmod +x dist/DaisyLinux-0.2.0-x86_64.AppImage
+./dist/DaisyLinux-0.2.0-x86_64.AppImage
+./dist/DaisyLinux-0.2.0-x86_64.AppImage /pad/naar/boek.zip
 ```
 
 De release-AppImage (circa 148 MB) wordt gebouwd uit dezelfde draagbare runtime als het
@@ -166,12 +168,12 @@ Een kant-en-klaar Debian-pakket voor x86_64 staat in `dist/` en als asset bij de
 GitHub-release:
 
 ```bash
-sudo apt install ./dist/DaisyLinux-0.1.0-amd64.deb
+sudo apt install ./dist/DaisyLinux-0.2.0-amd64.deb
 daisyplayer
 daisyplayer /pad/naar/boek.zip
 ```
 
-Het pakket `daisylinux` (versie 0.1.0-1) werkt op **Debian 12 (bookworm), Debian 13
+Het pakket `daisylinux` (versie 0.2.0-1) werkt op **Debian 12 (bookworm), Debian 13
 (trixie), Ubuntu 22.04, Ubuntu 24.04 en Ubuntu 26.04** (x86_64). Het installeert:
 
 - `/usr/bin/daisyplayer` (relatieve symlink naar de launcher in `/usr/lib/daisylinux`);

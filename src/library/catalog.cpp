@@ -512,7 +512,13 @@ qint64 Catalog::addBookmark(const Bookmark &bookmark, QString *error)
             *error = QStringLiteral("catalogus is niet geopend");
         return -1;
     }
-    QSqlQuery q(QSqlDatabase::database(connName_, false));
+    QSqlDatabase db = QSqlDatabase::database(connName_, false);
+    if (!db.transaction()) {
+        if (error)
+            *error = db.lastError().text();
+        return -1;
+    }
+    QSqlQuery q(db);
     q.prepare(QStringLiteral(
         "INSERT INTO bookmarks (book_id, kind, label, phrase_index, clip_index, offset_seconds, created_at) "
         "VALUES (?, ?, ?, ?, ?, ?, ?)"));
@@ -527,9 +533,34 @@ qint64 Catalog::addBookmark(const Bookmark &bookmark, QString *error)
     if (!q.exec()) {
         if (error)
             *error = sqlError(q);
+        db.rollback();
         return -1;
     }
-    return q.lastInsertId().toLongLong();
+    const qint64 id = q.lastInsertId().toLongLong();
+    if (bookmark.kind == BookmarkKind::Automatic) {
+        // Keep only the most recent automatic bookmarks per book; manual ones stay untouched.
+        QSqlQuery prune(db);
+        prune.prepare(QStringLiteral(
+            "DELETE FROM bookmarks WHERE book_id = ? AND kind = 'automatic' AND id NOT IN ("
+            "SELECT id FROM bookmarks WHERE book_id = ? AND kind = 'automatic' "
+            "ORDER BY created_at DESC, id DESC LIMIT ?)"));
+        prune.addBindValue(bookmark.bookId);
+        prune.addBindValue(bookmark.bookId);
+        prune.addBindValue(kMaxAutomaticBookmarksPerBook);
+        if (!prune.exec()) {
+            if (error)
+                *error = sqlError(prune);
+            db.rollback();
+            return -1;
+        }
+    }
+    if (!db.commit()) {
+        if (error)
+            *error = db.lastError().text();
+        db.rollback();
+        return -1;
+    }
+    return id;
 }
 
 bool Catalog::removeBookmark(qint64 id, QString *error)

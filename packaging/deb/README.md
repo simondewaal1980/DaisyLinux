@@ -1,13 +1,13 @@
 # Debian/Ubuntu-verpakking
 
 Deze map bevat de scripts voor het zelfstandige `.deb`-pakket `daisylinux` (x86_64).
-Het releasepakket staat in `dist/DaisyLinux-0.1.0-amd64.deb` en wordt samen met de
+Het releasepakket staat in `dist/DaisyLinux-0.2.0-amd64.deb` en wordt samen met de
 AppImage als GitHub-release gepubliceerd.
 
 ## Installeren
 
 ```bash
-sudo apt install ./DaisyLinux-0.1.0-amd64.deb
+sudo apt install ./DaisyLinux-0.2.0-amd64.deb
 daisyplayer
 ```
 
@@ -83,7 +83,7 @@ mits er systeemfonts aanwezig zijn.
 ```bash
 packaging/deb/build-portable-deb.sh
 # of:
-packaging/deb/build-portable-deb.sh --output dist/DaisyLinux-0.1.0-amd64.deb
+packaging/deb/build-portable-deb.sh --output dist/DaisyLinux-0.2.0-amd64.deb
 ```
 
 Dit script doet op de bouwhost het volgende:
@@ -110,7 +110,7 @@ de gedownloade bronnen en FFmpeg/libarchive-builds hergebruikt. `SKIP_TESTS=1` s
 ```bash
 packaging/deb/build-deb.sh --runtime /pad/naar/runtime
 packaging/deb/build-deb.sh --runtime build/deb-cache/work/runtime \
-    --output dist/DaisyLinux-0.1.0-amd64.deb
+    --output dist/DaisyLinux-0.2.0-amd64.deb
 ```
 
 `build-deb.sh` verwacht een runtime met de AppDir-indeling (`usr/bin/daisyplayer`,
@@ -155,7 +155,7 @@ De runtime is ook de basis voor de release-AppImage:
 APPIMAGETOOL=/pad/naar/appimagetool \
   packaging/appimage/build-appimage.sh \
   --runtime build/deb-cache/work/runtime \
-  --output dist/DaisyLinux-0.1.0-x86_64.AppImage
+  --output dist/DaisyLinux-0.2.0-x86_64.AppImage
 ```
 
 ## Geverifieerd
@@ -165,7 +165,7 @@ Op 23 december 2026 is het releasepakket als volgt getest:
 - **Schone installatie** met `apt-get install /tmp/daisylinux.deb` in `debian:12-slim`,
   `debian:13-slim`, `ubuntu:22.04`, `ubuntu:24.04` en `ubuntu:26.04`; alle
   pakketafhankelijkheden werden automatisch gevonden en `daisyplayer --version` gaf
-  `daisyplayer 0.1.0`.
+  `daisyplayer 0.2.0`.
 - **Volledige GUI-testsuite tegen de geïnstalleerde runtime** in elke van deze vijf
   containers (offscreen, met `QTWEBENGINE_DISABLE_SANDBOX=1`): `test_gui` met 15/15
   testfuncties geslaagd, inclusief import, lezer, thema/donkere modus, tijdsprong,

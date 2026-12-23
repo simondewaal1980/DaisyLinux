@@ -719,6 +719,10 @@ void TestGui::readerSleepTimerAndAutomaticBookmarks()
     QVERIFY(sleepCombo->isEnabled());
     QCOMPARE(sleepCombo->currentData().toInt(), -1);
     QVERIFY(sleepCombo->findData(300) >= 0);
+    QVERIFY(sleepCombo->findData(5400) >= 0);
+    QVERIFY(sleepCombo->findData(7200) >= 0);
+    QCOMPARE(sleepCombo->itemText(sleepCombo->findData(5400)), QStringLiteral("90 minuten"));
+    QCOMPARE(sleepCombo->itemText(sleepCombo->findData(7200)), QStringLiteral("120 minuten"));
 
     // Play: an automatic "Afspelen" bookmark is stored and shown.
     playButton->click();

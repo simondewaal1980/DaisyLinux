@@ -176,6 +176,8 @@ TransportBar::TransportBar(QWidget *parent)
     sleepCombo_->addItem(QStringLiteral("15 minuten"), 900);
     sleepCombo_->addItem(QStringLiteral("30 minuten"), 1800);
     sleepCombo_->addItem(QStringLiteral("60 minuten"), 3600);
+    sleepCombo_->addItem(QStringLiteral("90 minuten"), 5400);
+    sleepCombo_->addItem(QStringLiteral("120 minuten"), 7200);
     sleepLabel->setBuddy(sleepCombo_);
     sleepStatusLabel_ = new QLabel(this);
     sleepStatusLabel_->setObjectName(QStringLiteral("transportSleepStatus"));

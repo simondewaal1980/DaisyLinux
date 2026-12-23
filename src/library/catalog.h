@@ -22,6 +22,7 @@ public:
     QString databasePath() const { return path_; }
     int schemaVersion() const;
     static constexpr int kSchemaVersion = 3;
+    static constexpr int kMaxAutomaticBookmarksPerBook = 5;
 
     bool upsertBook(const Book &book, QString *error = nullptr);
     bool removeBook(const QString &bookId, QString *error = nullptr);

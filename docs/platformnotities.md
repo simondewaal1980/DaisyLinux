@@ -99,7 +99,7 @@ bestand in de downloadmap staan.
 ## Debian/Ubuntu-pakket
 
 `packaging/deb/` bouwt het pakket `daisylinux` (x86_64). Het releasepakket
-`DaisyLinux-0.1.0-amd64.deb` (circa 106 MB) is gebouwd in Ubuntu 22.04 en installeert de
+`DaisyLinux-0.2.0-amd64.deb` (circa 106 MB) is gebouwd in Ubuntu 22.04 en installeert de
 runtime onder `/usr/lib/daisylinux`; `/usr/bin/daisyplayer` is een relatieve symlink naar
 `/usr/lib/daisylinux/daisyplayer-launcher`. De launcher zet dezelfde zoekpaden als
 `AppRun` en start `bin/daisyplayer`. De runtime is opgebouwd uit de officiële Qt
@@ -124,7 +124,7 @@ offscreen GUI-testsuite) en op Ubuntu 26.04 in een echte Wayland- en XCB-sessie.
 ## AppImage
 
 `packaging/appimage/build-appimage.sh` verpakt een runtime als zelfstandige x86_64-
-AppImage. De release-AppImage (`DaisyLinux-0.1.0-x86_64.AppImage`, circa 148 MB) wordt
+AppImage. De release-AppImage (`DaisyLinux-0.2.0-x86_64.AppImage`, circa 148 MB) wordt
 met `--runtime` gebouwd uit dezelfde draagbare Ubuntu 22.04-runtime als het `.deb`-pakket
 (Qt 6.8.3, FFmpeg 7.1.1, libarchive 3.8.5, glibc 2.35). Daardoor werkt de release-AppImage
 op Debian 12/13 en Ubuntu 22.04/24.04/26.04, mits de host-GPU-stack en de

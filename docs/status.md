@@ -7,9 +7,9 @@ Datum: 23 december 2026.
 De fasen 0 tot en met 5 uit `PLAN.md` zijn in broncode uitgewerkt. De applicatie bouwt
 als `daisyplayer`, de kernbibliotheek `daisy_core` en de GUI-bibliotheek `daisy_ui`
 bouwen schoon met de beschikbare toolchain. Alle zes automatische testreeksen slagen
-(64 testfuncties, inclusief offscreen GUI- en echte WebEngine-tests). Daarnaast zijn een
+(65 testfuncties, inclusief offscreen GUI- en echte WebEngine-tests). Daarnaast zijn een
 zelfstandige x86_64-AppImage en een Debian/Ubuntu-pakket gebouwd:
-`dist/DaisyLinux-0.1.0-x86_64.AppImage` en `dist/DaisyLinux-0.1.0-amd64.deb`. Beide
+`dist/DaisyLinux-0.2.0-x86_64.AppImage` en `dist/DaisyLinux-0.2.0-amd64.deb`. Beide
 delen dezelfde draagbare runtime (officiële Qt 6.8.3, FFmpeg 7.1.1 en libarchive 3.8.5,
 gebouwd op Ubuntu 22.04/glibc 2.35) met de app-brede donkere modus, de tijdsprong van
 30 seconden tot 5 minuten, de slaaptimer met aftelling en handmatige/automatische
@@ -112,7 +112,7 @@ Op een normale ontwikkelmachine met de in de README genoemde `-dev`-pakketten vo
   lijsten/bomen, tekstweergave en statusregel hebben toegankelijke namen; statustekst
   wordt bijgewerkt en als toegankelijkheidsgebeurtenis gemeld.
 - **AppImage:** `packaging/appimage/build-appimage.sh --runtime` bouwt
-  `dist/DaisyLinux-0.1.0-x86_64.AppImage` (148 MB) uit de draagbare runtime met Qt 6.8.3,
+  `dist/DaisyLinux-0.2.0-x86_64.AppImage` (148 MB) uit de draagbare runtime met Qt 6.8.3,
   FFmpeg 7.1.1 en libarchive 3.8.5. De AppImage bevat de themakeuze, tijdsprong,
   slaaptimer-aftelling en handmatige/automatische bladwijzers. `--version` werkt via de
   FUSE-mount en via `--appimage-extract-and-run`. In de echte Wayland-sessie gebruikt de
@@ -121,13 +121,13 @@ Op een normale ontwikkelmachine met de in de README genoemde `-dev`-pakketten vo
   (15 testfuncties) slaagde tegen dezelfde runtime in de echte Wayland-sessie, onder XCB
   en offscreen; er zijn geen onresolveerbare bibliotheekafhankelijkheden.
 - **Debian/Ubuntu-pakket:** `packaging/deb/build-portable-deb.sh` bouwt
-  `dist/DaisyLinux-0.1.0-amd64.deb` (106 MB, geïnstalleerd 374 MB) vanaf nul in een
+  `dist/DaisyLinux-0.2.0-amd64.deb` (106 MB, geïnstalleerd 374 MB) vanaf nul in een
   Ubuntu 22.04-container: FFmpeg 7.1.1 en libarchive 3.8.5 uit bron, `daisyplayer` met
   Qt 6.8.3, `ctest` 6/6 geslaagd in de container, runtime gebundeld onder
   `/usr/lib/daisylinux` en verpakt met `dpkg-deb --root-owner-group -Zxz`. Het pakket is
   met `apt-get install` geïnstalleerd in schone `debian:12-slim`, `debian:13-slim`,
   `ubuntu:22.04`, `ubuntu:24.04` en `ubuntu:26.04`-containers; alle afhankelijkheden
-  werden automatisch gevonden en `daisyplayer --version` gaf `daisyplayer 0.1.0`.
+  werden automatisch gevonden en `daisyplayer --version` gaf `daisyplayer 0.2.0`.
   In elke container slaagde de volledige `test_gui`-suite (15/15 testfuncties) tegen de
   geïnstalleerde runtime (offscreen, WebEngine-sandbox uit). Op de Ubuntu 26.04-host
   slaagde `test_gui` (15/15) tegen de uitgepakte pakketruntime in de echte Wayland-sessie
@@ -205,10 +205,11 @@ Op een normale ontwikkelmachine met de in de README genoemde `-dev`-pakketten vo
   starten, pauzeren, stoppen, slaaptimer (na huidige passage of na afloop van de tijd)
   en het einde van het boek. Alleen automatische bladwijzers op exact dezelfde positie
   (binnen 0,05 seconde) worden overgeslagen om ruis bij direct play/pauzeren of sluiten
-  te voorkomen. Beide soorten staan herkenbaar gelabeld in hetzelfde tabblad en kunnen
-  worden geopend en verwijderd.
+  te voorkomen. Per boek worden maximaal 5 automatische bladwijzers bewaard; bij een
+  nieuwe automatische bladwijzer vervallen de oudste. Beide soorten staan herkenbaar
+  gelabeld in hetzelfde tabblad en kunnen worden geopend en verwijderd.
 - **Slaaptimer:** de keuzelijst in de bedieningsbalk biedt naast de huidige passage
-  timers van 5, 15, 30 en 60 minuten; de resterende tijd wordt elke 250 ms bijgewerkt
+  timers van 5, 15, 30, 60, 90 en 120 minuten; de resterende tijd wordt elke 250 ms bijgewerkt
   zolang er wordt afgespeeld. Bij pauzeren of wegvallen van de audio-uitgang blijft de
   resterende tijd bevroren. Bij aflopen wordt het afspelen gepauzeerd en volgt een
   automatische bladwijzer met reden `Slaaptimer`.

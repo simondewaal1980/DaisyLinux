@@ -7,11 +7,11 @@ optioneel zoeken naar omslagen.
 De applicatie heeft drie secties: **Bibliotheek**, **Lezer** en **Online bibliotheek**.
 Wissel met de tabbladen of met `Ctrl+1`, `Ctrl+2` en `Ctrl+3`.
 
-**Starten:** gebruik de AppImage `DaisyLinux-0.1.0-x86_64.AppImage` (`chmod +x` en
+**Starten:** gebruik de AppImage `DaisyLinux-0.2.0-x86_64.AppImage` (`chmod +x` en
 daarna dubbelklikken of uitvoeren in een terminal), of installeer op Ubuntu/Debian het
-pakket met `sudo apt install ./DaisyLinux-0.1.0-amd64.deb` en start daarna
+pakket met `sudo apt install ./DaisyLinux-0.2.0-amd64.deb` en start daarna
 `daisyplayer`. Een boek of ZIP kunt u direct meegeven:
-`./DaisyLinux-0.1.0-x86_64.AppImage /pad/naar/boek.zip` of
+`./DaisyLinux-0.2.0-x86_64.AppImage /pad/naar/boek.zip` of
 `daisyplayer /pad/naar/boek.zip`.
 
 ## 1. Boeken importeren
@@ -107,7 +107,7 @@ De lezer bevat:
   grootte wordt onthouden tussen sessies. Bij het begin of einde van het boek stopt de
   sprong op de grens; bij alleen-tekstboeken is de tijdsprong uitgeschakeld.
 - **Slaaptimer:** kies in de keuzelijst **Slaaptimer** "Na huidige passage", "5 minuten",
-  "15 minuten", "30 minuten" of "60 minuten". Naast de keuzelijst loopt de resterende
+  "15 minuten", "30 minuten", "60 minuten", "90 minuten" of "120 minuten". Naast de keuzelijst loopt de resterende
   tijd mee (bijvoorbeeld "nog 4:37"); de timer loopt alleen tijdens afspelen en pauzeert
   het boek bij aflopen of aan het einde van de huidige passage. Kies **Uit** om de timer
   te annuleren. Bij aflopen wordt automatisch een bladwijzer met reden **Slaaptimer**
@@ -156,7 +156,8 @@ elkaar te onderscheiden zijn:
   afspelen pauzeert. Het label noemt de reden (bijvoorbeeld **Afspelen**, **Pauzeren**,
   **Stoppen**, **Slaaptimer** of **Einde boek**), de plaats en de tijd. Staat er al een
   automatische bladwijzer op exact dezelfde positie, dan wordt geen dubbele automatische
-  bladwijzer toegevoegd.
+  bladwijzer toegevoegd. Er worden maximaal 5 automatische bladwijzers per boek bewaard;
+  bij een nieuwe automatische bladwijzer vervalt de oudste.
 
 Dubbelklik of druk op Enter op een bladwijzer om ernaar te springen; met **Verwijderen**
 haalt u de geselecteerde bladwijzer weg (handmatig of automatisch).

@@ -585,7 +585,8 @@ void ReaderView::buildUi()
     auto *bookmarkInfo = new QLabel(
         QStringLiteral("Handmatig: voeg zelf een bladwijzer toe met de knop of de toets B. "
                        "Automatisch: bij afspelen, pauzeren, stoppen, het einde van het boek en de "
-                       "slaaptimer wordt de positie automatisch gemarkeerd."),
+                       "slaaptimer wordt de positie automatisch gemarkeerd (maximaal %1 bewaard).")
+            .arg(Catalog::kMaxAutomaticBookmarksPerBook),
         bookmarkPage);
     bookmarkInfo->setObjectName(QStringLiteral("bookmarkInfoLabel"));
     bookmarkInfo->setWordWrap(true);
