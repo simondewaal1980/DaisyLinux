@@ -86,6 +86,19 @@ SmilData parseSmil(const QString &rawXml, const QString &bookRoot, const QString
     };
     QVector<SeqScope> seqStack;
     QVector<int> parStack; // local phrase indices for open <par> elements
+    QHash<QString, UriResolution> textUriCache;
+    QHash<QString, UriResolution> audioUriCache;
+
+    auto resolveCached = [&](QHash<QString, UriResolution> &cache, const QString &key,
+                             const QString &href, bool includeFragment) -> UriResolution {
+        const auto it = cache.constFind(key);
+        if (it != cache.constEnd())
+            return it.value();
+        const UriResolution r = resolveBookUri(bookRoot, smilRelPath,
+                                               includeFragment ? href : splitHref(href).path, false);
+        cache.insert(key, r);
+        return r;
+    };
 
     auto registerPhraseId = [&](const QString &id, int phraseIndex) {
         if (id.isEmpty() || phraseIndex < 0)
@@ -161,7 +174,7 @@ SmilData parseSmil(const QString &rawXml, const QString &bookRoot, const QString
                         // Same-document reference: ignore as text reference.
                         continue;
                     }
-                    const UriResolution r = resolveBookUri(bookRoot, smilRelPath, src, false);
+                    const UriResolution r = resolveCached(textUriCache, src, src, true);
                     if (r.external || r.escapedRoot) {
                         data.diagnostics.append({Severity::Warning, QStringLiteral("text-outside-book"),
                                                  QStringLiteral("Tekstverwijzing buiten boekmap geweigerd: %1").arg(src),
@@ -204,8 +217,7 @@ SmilData parseSmil(const QString &rawXml, const QString &bookRoot, const QString
                     data.phrases[phraseIndex].clips.append(clip);
                     continue;
                 }
-                const SplitHref split = splitHref(src);
-                const UriResolution r = resolveBookUri(bookRoot, smilRelPath, split.path, false);
+                const UriResolution r = resolveCached(audioUriCache, src, src, false);
                 if (r.external || r.escapedRoot || r.relPath.isEmpty()) {
                     clip.playable = false;
                     clip.error = QStringLiteral("audio buiten boekmap");

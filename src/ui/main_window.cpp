@@ -387,7 +387,7 @@ bool MainWindow::openBook(const QString &bookId, bool resume, bool showProgressP
     }
     const Book &book = *bookOpt;
 
-    LoadedBook loaded = loadBookPackage(book.libraryPath, book.nccRelPath);
+    LoadedBook loaded = loadBookPackage(book.libraryPath, book.nccRelPath, false);
     if (!loaded.valid) {
         const QString msg = loaded.error.isEmpty()
                                 ? QStringLiteral("Het boekpakket kon niet worden geladen.")

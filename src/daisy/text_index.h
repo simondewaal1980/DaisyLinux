@@ -3,11 +3,13 @@
 #include "core/models.h"
 
 #include <QHash>
+#include <QPair>
 #include <QString>
 #include <QStringList>
 #include <QTextDocument>
 #include <QUrl>
 #include <QVector>
+#include <memory>
 
 namespace daisy {
 
@@ -32,12 +34,22 @@ public:
     bool addDocument(const QString &bookRoot, const QString &relPath, const QString &rawHtml);
     bool loadDocument(const QString &bookRoot, const QString &relPath,
                       const QString &encodingHint = QString());
+    /// Register a known text document without reading or parsing it yet. The document
+    /// is loaded lazily on first access through document().
+    void registerDocument(const QString &bookRoot, const QString &relPath,
+                          const QString &encodingHint = QString());
 
     const PreparedTextDocument *document(const QString &relPath) const;
     QStringList documentPaths() const;
-    int documentCount() const { return docs_.size(); }
+    int documentCount() const
+    {
+        return static_cast<int>(docs_.size() + pending_.size());
+    }
 
     void addNavRange(const QString &relPath, int navNodeId, const TextRange &range);
+    /// Register a navigation node for an element ID without forcing the document to be
+    /// loaded immediately; the range is attached when the document is indexed.
+    void registerNavTarget(const QString &relPath, const QString &elementId, int navNodeId);
     int navNodeAtPosition(const QString &relPath, int position) const;
     int navNodeForRange(const QString &relPath, int start, int end) const;
 
@@ -51,9 +63,19 @@ public:
                                const QString &defaultStyleSheet = QString());
 
 private:
-    QHash<QString, PreparedTextDocument> docs_;              ///< key: lower-case relative path
+    struct PendingDocument {
+        QString bookRoot;
+        QString relPath;
+        QString encodingHint;
+    };
+
+    void resolvePendingNavTargets(const QString &key, const PreparedTextDocument &prep);
+
+    QHash<QString, std::shared_ptr<PreparedTextDocument>> docs_; ///< key: lower-case relative path
     QHash<QString, QString> canonicalPaths_;                 ///< lower-case -> actual rel path
+    QHash<QString, PendingDocument> pending_;                ///< deferred documents by lower-case key
     QHash<QString, QVector<NavTextRange>> navRanges_;         ///< key: lower-case rel path
+    QHash<QString, QVector<QPair<QString, int>>> pendingNavTargets_; ///< doc key -> (elementId, navNodeId)
 };
 
 } // namespace daisy

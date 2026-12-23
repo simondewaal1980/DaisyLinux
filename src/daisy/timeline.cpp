@@ -202,33 +202,37 @@ void resolveNavigationTargets(const QString &nccRelPath, QVector<NavNode> &navNo
 {
     const QString nccKey = fileKey(nccRelPath);
 
+    // Index text references once instead of scanning every phrase for every nav node.
+    QHash<QString, int> docIdToPhrase;
+    QHash<QString, int> anyIdToPhrase;
+    for (const Phrase &p : timeline.phrases) {
+        if (!p.text.has_value())
+            continue;
+        if (!p.text->elementId.isEmpty()) {
+            const QString docKey = fileKey(p.text->document) + QChar(0x1f) + p.text->elementId;
+            if (!docIdToPhrase.contains(docKey))
+                docIdToPhrase.insert(docKey, p.index);
+            auto anyIt = anyIdToPhrase.find(p.text->elementId);
+            if (anyIt == anyIdToPhrase.end())
+                anyIdToPhrase.insert(p.text->elementId, p.index);
+            else if (anyIt.value() >= 0 && anyIt.value() != p.index)
+                anyIt.value() = -2; // ambiguous across phrases
+        }
+    }
+
     auto matchTextRef = [&](const QString &docRel, const QString &id) -> int {
         if (id.isEmpty())
             return -1;
-        const QString docKey = fileKey(docRel);
-        for (const Phrase &p : timeline.phrases) {
-            if (!p.text.has_value())
-                continue;
-            if (fileKey(p.text->document) == docKey && p.text->elementId == id)
-                return p.index;
-        }
-        return -1;
+        const QString docKey = fileKey(docRel) + QChar(0x1f) + id;
+        const auto it = docIdToPhrase.constFind(docKey);
+        return it != docIdToPhrase.constEnd() ? it.value() : -1;
     };
 
     auto matchAnyDocId = [&](const QString &id) -> int {
         if (id.isEmpty())
             return -1;
-        int found = -1;
-        for (const Phrase &p : timeline.phrases) {
-            if (!p.text.has_value())
-                continue;
-            if (p.text->elementId == id) {
-                if (found >= 0)
-                    return -2; // ambiguous
-                found = p.index;
-            }
-        }
-        return found;
+        const auto it = anyIdToPhrase.constFind(id);
+        return it != anyIdToPhrase.constEnd() ? it.value() : -1;
     };
 
     for (NavNode &node : navNodes) {

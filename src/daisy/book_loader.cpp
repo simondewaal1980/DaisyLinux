@@ -173,7 +173,8 @@ QStringList referencedTextDocuments(const LoadedBook &loaded)
     return out;
 }
 
-LoadedBook loadBookPackage(const QString &rootDir, const QString &nccRelPath)
+LoadedBook loadBookPackage(const QString &rootDir, const QString &nccRelPath,
+                           bool computeContentHash)
 {
     LoadedBook loaded;
     QString root = QDir::cleanPath(rootDir);
@@ -306,14 +307,18 @@ LoadedBook loadBookPackage(const QString &rootDir, const QString &nccRelPath)
                                               doc, -1});
             continue;
         }
-        if (!loaded.textIndex->loadDocument(root, actual, encodingHint)) {
+        const QString abs = QDir(root).absoluteFilePath(actual);
+        if (!QFileInfo(abs).isReadable()) {
             addUniqueDiagnostic(diagnostics, {Severity::Warning, QStringLiteral("text-unreadable"),
                                               QStringLiteral("Tekstdocument kon niet worden gelezen: %1").arg(actual),
                                               actual, -1});
+            continue;
         }
+        loaded.textIndex->registerDocument(root, actual, encodingHint);
     }
 
-    // Attach navigation ranges to their phrase text ranges (reverse lookup support).
+    // Attach navigation nodes to their phrase text elements. Resolving the element ID
+    // to a character range happens lazily when that document is actually loaded.
     for (const NavNode &node : loaded.navNodes) {
         if (!node.local || node.phraseIndex < 0 ||
             node.phraseIndex >= loaded.timeline.phrases.size())
@@ -321,19 +326,16 @@ LoadedBook loadBookPackage(const QString &rootDir, const QString &nccRelPath)
         const Phrase &p = loaded.timeline.phrases.at(node.phraseIndex);
         if (!p.text.has_value() || p.text->elementId.isEmpty())
             continue;
-        const PreparedTextDocument *prep = loaded.textIndex->document(p.text->document);
-        if (!prep)
-            continue;
-        const auto it = prep->ranges.constFind(p.text->elementId);
-        if (it != prep->ranges.constEnd())
-            loaded.textIndex->addNavRange(p.text->document, node.id, it.value());
+        loaded.textIndex->registerNavTarget(p.text->document, p.text->elementId, node.id);
     }
 
     loaded.diagnostics = diagnostics;
 
     Book b;
-    b.contentHash = computeBookContentHash(root);
-    b.id = b.contentHash.left(32);
+    if (computeContentHash) {
+        b.contentHash = computeBookContentHash(root);
+        b.id = b.contentHash.left(32);
+    }
     b.title = ncc.meta.title.trimmed();
     if (b.title.isEmpty())
         b.title = QStringLiteral("Onbekende titel");

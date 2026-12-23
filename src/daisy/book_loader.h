@@ -33,7 +33,10 @@ struct LoadedBook {
 QString computeBookContentHash(const QString &bookRoot);
 
 /// Load and validate a DAISY 2.02 book from a directory containing ncc.html.
-LoadedBook loadBookPackage(const QString &rootDir, const QString &nccRelPath = QString());
+/// Computing the content hash reads the text files and all audio/image headers; pass
+/// false when the caller already has the catalog entry (e.g. when opening a book).
+LoadedBook loadBookPackage(const QString &rootDir, const QString &nccRelPath = QString(),
+                           bool computeContentHash = true);
 
 /// Find all text documents (XHTML/ncc) referenced by a loaded book, used by tests.
 QStringList referencedTextDocuments(const LoadedBook &loaded);

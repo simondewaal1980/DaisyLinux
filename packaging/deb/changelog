@@ -1,3 +1,12 @@
+daisylinux (0.2.0-3) unstable; urgency=medium
+
+  * Maak het openen van boeken aanzienlijk sneller: tekstdocumenten worden
+    pas geladen wanneer ze nodig zijn en de inhoudshash wordt bij het openen
+    niet opnieuw berekend.
+  * Optimaliseer de marker-indexering, navigatiedoelen en SMIL-URI-resolutie.
+
+ -- Simon de Waal <simondewaal1980@users.noreply.github.com>  Wed, 23 Dec 2026 23:20:00 +0100
+
 daisylinux (0.2.0-2) unstable; urgency=medium
 
   * Neem de dynamisch geladen NSS-modules (libsoftokn3.so, libnssckbi.so en

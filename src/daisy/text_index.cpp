@@ -48,8 +48,39 @@ struct MarkerSpan {
     int length = 0;
 };
 
-// Locate all internal position markers in document coordinates.
-static QVector<MarkerSpan> findMarkerSpans(QTextDocument &doc)
+struct MarkerPosition {
+    int start = -1;
+    int end = -1;
+};
+
+static bool parseMarker(const QString &text, int *index, bool *isEnd)
+{
+    if (text.size() < 7 || text.at(0) != QChar(0x2063))
+        return false;
+    const int dlm = text.indexOf(QStringLiteral("DLM"), 1);
+    if (dlm < 0)
+        return false;
+    const int kindPos = text.size() - 2;
+    if (kindPos <= dlm + 3)
+        return false;
+    const QChar kind = text.at(kindPos);
+    if (kind != QLatin1Char('S') && kind != QLatin1Char('E'))
+        return false;
+    bool ok = false;
+    const int idx = text.mid(dlm + 3, kindPos - (dlm + 3)).toInt(&ok);
+    if (!ok)
+        return false;
+    if (index)
+        *index = idx;
+    if (isEnd)
+        *isEnd = (kind == QLatin1Char('E'));
+    return true;
+}
+
+// Locate all internal position markers in document coordinates and optionally record
+// start/end positions per marker index in a single scan.
+static QVector<MarkerSpan> findMarkerSpans(QTextDocument &doc,
+                                           QHash<int, MarkerPosition> *positions = nullptr)
 {
     QVector<MarkerSpan> spans;
     int from = 0;
@@ -60,28 +91,59 @@ static QVector<MarkerSpan> findMarkerSpans(QTextDocument &doc)
         const int start = c.selectionStart();
         const int end = c.selectionEnd();
         spans.append({start, end - start});
+        if (positions) {
+            int idx = -1;
+            bool isEnd = false;
+            if (parseMarker(c.selectedText(), &idx, &isEnd)) {
+                auto it = positions->find(idx);
+                if (it == positions->end())
+                    it = positions->insert(idx, MarkerPosition{});
+                if (isEnd && it.value().end < 0)
+                    it.value().end = start;
+                else if (!isEnd && it.value().start < 0)
+                    it.value().start = start;
+            }
+        }
         from = end;
     }
     return spans;
 }
 
-// Remove markers from a rendered document. Positions in the clean document are
-// shifted by the lengths of the removed markers that precede them.
-static int cleanPosition(int position, const QVector<MarkerSpan> &spans)
-{
-    int removed = 0;
-    for (const MarkerSpan &span : spans) {
-        if (span.start + span.length <= position) {
-            removed += span.length;
-        } else if (span.start < position) {
-            removed += position - span.start;
-            break;
-        } else {
-            break;
+// Prefix sums for fast conversion from marked-document positions to clean positions.
+struct MarkerCleaner {
+    QVector<MarkerSpan> spans;
+    QVector<int> starts;
+    QVector<int> prefix; // prefix[i] = total marker length of spans [0, i)
+
+    explicit MarkerCleaner(QVector<MarkerSpan> in)
+        : spans(std::move(in))
+    {
+        starts.reserve(spans.size());
+        prefix.reserve(spans.size() + 1);
+        prefix.append(0);
+        for (const MarkerSpan &span : spans) {
+            starts.append(span.start);
+            prefix.append(prefix.last() + span.length);
         }
     }
-    return qMax(0, position - removed);
-}
+
+    int clean(int position) const
+    {
+        if (spans.isEmpty() || position <= spans.first().start)
+            return qMax(0, position);
+        const int countBefore = static_cast<int>(
+            std::lower_bound(starts.cbegin(), starts.cend(), position) - starts.cbegin());
+        if (countBefore == 0)
+            return qMax(0, position);
+        int removed = prefix.at(countBefore - 1);
+        const MarkerSpan &last = spans.at(countBefore - 1);
+        if (last.start + last.length <= position)
+            removed += last.length;
+        else
+            removed += position - last.start;
+        return qMax(0, position - removed);
+    }
+};
 
 static void removeMarkerSpans(QTextDocument &doc, const QVector<MarkerSpan> &spans)
 {
@@ -203,16 +265,6 @@ static QString injectMarkers(const QString &html, const QStringList &ids,
     return out;
 }
 
-// Find marker via QTextDocument::find; returns false if not found.
-static bool findMarker(QTextDocument &doc, const QString &marker, int *pos)
-{
-    QTextCursor c = doc.find(marker, 0);
-    if (c.isNull() || !c.hasSelection())
-        return false;
-    *pos = c.selectionStart();
-    return true;
-}
-
 bool TextIndex::addDocument(const QString &bookRoot, const QString &relPath, const QString &rawHtml)
 {
     PreparedTextDocument prep;
@@ -226,51 +278,70 @@ bool TextIndex::addDocument(const QString &bookRoot, const QString &relPath, con
 
     QTextDocument doc;
     doc.setHtml(prep.markedHtml);
-    const QVector<MarkerSpan> markerSpans = findMarkerSpans(doc);
+    QHash<int, MarkerPosition> markerPositions;
+    const MarkerCleaner cleaner(findMarkerSpans(doc, &markerPositions));
+
+    QString plainCache;
+    bool plainReady = false;
+    auto plainText = [&]() -> const QString & {
+        if (!plainReady) {
+            plainCache = doc.toPlainText();
+            plainReady = true;
+        }
+        return plainCache;
+    };
 
     for (int i = 0; i < prep.ids.size(); ++i) {
         const QString &id = prep.ids.at(i);
-        int startMarkerPos = -1;
-        int endMarkerPos = -1;
-        const bool s = findMarker(doc, TextIndex::makeStartMarker(i), &startMarkerPos);
-        const bool e = findMarker(doc, TextIndex::makeEndMarker(i), &endMarkerPos);
+        const MarkerPosition mp = markerPositions.value(i);
         int start = 0;
         int end = 0;
-        if (s) {
+        if (mp.start >= 0) {
             // Start position after the start marker itself.
-            start = startMarkerPos + TextIndex::makeStartMarker(i).size();
+            start = mp.start + makeStartMarker(i).size();
         } else {
             // Fallback: locate in plain text if the document dropped the marker in a
             // structural context; clamp to valid range.
-            const QString plain = doc.toPlainText();
-            const int p = plain.indexOf(TextIndex::makeStartMarker(i));
-            start = p >= 0 ? p + TextIndex::makeStartMarker(i).size() : 0;
+            const int p = plainText().indexOf(makeStartMarker(i));
+            start = p >= 0 ? p + makeStartMarker(i).size() : 0;
         }
-        if (e) {
-            end = endMarkerPos;
+        if (mp.end >= 0) {
+            end = mp.end;
         } else {
-            const QString plain = doc.toPlainText();
-            const int p = plain.indexOf(TextIndex::makeEndMarker(i));
+            const int p = plainText().indexOf(makeEndMarker(i));
             if (p >= 0)
                 end = p;
             else
-                end = s ? doc.characterCount() - 1 : doc.characterCount() - 1;
+                end = doc.characterCount() - 1;
         }
         if (end < start)
             end = start;
         TextRange range;
         range.document = relPath;
-        range.start = cleanPosition(start, markerSpans);
-        range.end = cleanPosition(end, markerSpans);
+        range.start = cleaner.clean(start);
+        range.end = cleaner.clean(end);
         if (range.end < range.start)
             range.end = range.start;
         prep.ranges.insert(id, range);
     }
 
     const QString key = keyFor(relPath);
-    docs_.insert(key, prep);
+    pending_.remove(key);
+    auto shared = std::make_shared<PreparedTextDocument>(std::move(prep));
+    resolvePendingNavTargets(key, *shared);
+    docs_.insert(key, std::move(shared));
     canonicalPaths_.insert(key, relPath);
     return true;
+}
+
+void TextIndex::registerDocument(const QString &bookRoot, const QString &relPath,
+                                 const QString &encodingHint)
+{
+    const QString key = keyFor(relPath);
+    if (docs_.contains(key) || pending_.contains(key))
+        return;
+    pending_.insert(key, PendingDocument{bookRoot, relPath, encodingHint});
+    canonicalPaths_.insert(key, relPath);
 }
 
 bool TextIndex::loadDocument(const QString &bookRoot, const QString &relPath,
@@ -287,10 +358,32 @@ bool TextIndex::loadDocument(const QString &bookRoot, const QString &relPath,
 
 const PreparedTextDocument *TextIndex::document(const QString &relPath) const
 {
-    const auto it = docs_.constFind(keyFor(relPath));
-    if (it == docs_.constEnd())
+    const QString key = keyFor(relPath);
+    const auto it = docs_.constFind(key);
+    if (it != docs_.constEnd())
+        return it.value().get();
+
+    const auto pit = pending_.constFind(key);
+    if (pit == pending_.constEnd())
         return nullptr;
-    return &it.value();
+
+    const PendingDocument pending = pit.value();
+    TextIndex *self = const_cast<TextIndex *>(this);
+    self->pending_.remove(key);
+
+    QFile f(QDir(pending.bookRoot).absoluteFilePath(pending.relPath));
+    if (!f.open(QIODevice::ReadOnly)) {
+        self->canonicalPaths_.remove(key);
+        return nullptr;
+    }
+    const QByteArray bytes = f.readAll();
+    const QString html = decodeTextBytes(bytes, nullptr, pending.encodingHint);
+    if (!self->addDocument(pending.bookRoot, pending.relPath, html)) {
+        self->canonicalPaths_.remove(key);
+        return nullptr;
+    }
+    const auto loaded = self->docs_.constFind(key);
+    return loaded != self->docs_.constEnd() ? loaded.value().get() : nullptr;
 }
 
 QStringList TextIndex::documentPaths() const
@@ -311,9 +404,41 @@ void TextIndex::addNavRange(const QString &relPath, int navNodeId, const TextRan
     navRanges_[keyFor(relPath)].append(r);
 }
 
+void TextIndex::registerNavTarget(const QString &relPath, const QString &elementId, int navNodeId)
+{
+    if (elementId.isEmpty())
+        return;
+    const QString key = keyFor(relPath);
+    const auto it = docs_.constFind(key);
+    if (it != docs_.constEnd()) {
+        const auto rit = it.value()->ranges.constFind(elementId);
+        if (rit != it.value()->ranges.constEnd())
+            addNavRange(relPath, navNodeId, rit.value());
+        return;
+    }
+    pendingNavTargets_[key].append({elementId, navNodeId});
+}
+
+void TextIndex::resolvePendingNavTargets(const QString &key, const PreparedTextDocument &prep)
+{
+    const auto it = pendingNavTargets_.find(key);
+    if (it == pendingNavTargets_.end())
+        return;
+    const QVector<QPair<QString, int>> targets = it.value();
+    pendingNavTargets_.erase(it);
+    for (const auto &target : targets) {
+        const auto rit = prep.ranges.constFind(target.first);
+        if (rit != prep.ranges.constEnd())
+            addNavRange(prep.relPath, target.second, rit.value());
+    }
+}
+
 int TextIndex::navNodeAtPosition(const QString &relPath, int position) const
 {
-    const auto it = navRanges_.constFind(keyFor(relPath));
+    const QString key = keyFor(relPath);
+    if (!docs_.contains(key) && pending_.contains(key))
+        document(relPath);
+    const auto it = navRanges_.constFind(key);
     if (it == navRanges_.constEnd())
         return -1;
     int best = -1;
@@ -332,7 +457,10 @@ int TextIndex::navNodeAtPosition(const QString &relPath, int position) const
 
 int TextIndex::navNodeForRange(const QString &relPath, int start, int end) const
 {
-    const auto it = navRanges_.constFind(keyFor(relPath));
+    const QString key = keyFor(relPath);
+    if (!docs_.contains(key) && pending_.contains(key))
+        document(relPath);
+    const auto it = navRanges_.constFind(key);
     if (it == navRanges_.constEnd())
         return -1;
     int best = -1;
