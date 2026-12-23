@@ -769,7 +769,7 @@ bool ReaderView::renderCurrentDocument(const QString &docRel, const QString &tar
     return true;
 }
 
-void ReaderView::scrollRangeIntoView(const TextRange &range, bool selectTarget)
+void ReaderView::scrollRangeIntoView(const TextRange &range, bool selectTarget, bool center)
 {
     QTextDocument *doc = textBrowser_->document();
     if (!doc)
@@ -791,8 +791,17 @@ void ReaderView::scrollRangeIntoView(const TextRange &range, bool selectTarget)
         c.setPosition(start);
         const QRect rect = textBrowser_->cursorRect(c);
         const QRect visible = textBrowser_->viewport()->rect();
-        if (rect.isEmpty() || !visible.contains(rect.center()) ||
-            rect.top() < visible.top() || rect.bottom() > visible.bottom()) {
+        if (center && !rect.isEmpty()) {
+            // Explicit navigation or re-enabling "Tekst volgen" always brings the
+            // current phrase into view, even when it is technically still visible at
+            // the edge of the viewport. Centre it so the surrounding text is readable.
+            textBrowser_->setTextCursor(c);
+            QScrollBar *bar = textBrowser_->verticalScrollBar();
+            const int target = bar->value() + rect.top() -
+                               (visible.height() - rect.height()) / 2;
+            bar->setValue(qBound(bar->minimum(), target, bar->maximum()));
+        } else if (rect.isEmpty() || !visible.contains(rect.center()) ||
+                   rect.top() < visible.top() || rect.bottom() > visible.bottom()) {
             textBrowser_->setTextCursor(c);
             textBrowser_->ensureCursorVisible();
         }
@@ -851,7 +860,7 @@ void ReaderView::updateHighlight(bool allowScroll, bool switchToPhraseDocument, 
     const bool shouldFollow = followEnabled_ && (followSupported_ || !session_->hasPlayableAudio());
     const bool shouldScroll = allowScroll && (forceScroll || forceScrollNext_ || shouldFollow);
     if (shouldScroll)
-        scrollRangeIntoView(range, false);
+        scrollRangeIntoView(range, false, forceScroll);
     forceScrollNext_ = false;
 }
 

@@ -7,10 +7,12 @@ optioneel zoeken naar omslagen.
 De applicatie heeft drie secties: **Bibliotheek**, **Lezer** en **Online bibliotheek**.
 Wissel met de tabbladen of met `Ctrl+1`, `Ctrl+2` en `Ctrl+3`.
 
-**Starten:** gebruik de AppImage `dist/DaisyLinux-0.1.0-x86_64.AppImage`
-(`chmod +x` en daarna dubbelklikken of uitvoeren in een terminal), of start
-`daisyplayer` na installatie. Een boek of ZIP kunt u direct meegeven:
-`./DaisyLinux-0.1.0-x86_64.AppImage /pad/naar/boek.zip`.
+**Starten:** gebruik de AppImage `DaisyLinux-0.1.0-x86_64.AppImage` (`chmod +x` en
+daarna dubbelklikken of uitvoeren in een terminal), of installeer op Ubuntu/Debian het
+pakket met `sudo apt install ./DaisyLinux-0.1.0-amd64.deb` en start daarna
+`daisyplayer`. Een boek of ZIP kunt u direct meegeven:
+`./DaisyLinux-0.1.0-x86_64.AppImage /pad/naar/boek.zip` of
+`daisyplayer /pad/naar/boek.zip`.
 
 ## 1. Boeken importeren
 
@@ -75,7 +77,8 @@ De lezer bevat:
 - Bij gesynchroniseerde boeken staat **Tekst volgen** standaard aan. De huidige passage
   wordt gemarkeerd en alleen meegescrold wanneer die buiten beeld valt.
 - Zodra u handmatig scrolt, schakelt volgen tijdelijk uit. Druk op `F` of klik op
-  **Tekst volgen** om het weer aan te zetten.
+  **Tekst volgen** om het weer aan te zetten; de huidige passage wordt dan weer in het
+  midden van de leesweergave geplaatst.
 - Bij een passage met meerdere audioclips blijft dezelfde tekst gemarkeerd tot de
   passage voorbij is.
 - Klik op een tekstblok met bekend ID om naar de bijbehorende passage te springen.

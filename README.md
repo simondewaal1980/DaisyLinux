@@ -71,7 +71,8 @@ src/
   ui/          hoofdvenster, bibliotheek, lezer, navigatieboom, transportbalk,
                interne browser, dialogen
 tests/         unit-, integratie-, audio-, browser-, beveiligings- en GUI-tests
-packaging/     desktopbestand, pictogram, AppImage-bouwscript, Flatpak-manifest
+packaging/     desktopbestand, pictogram, AppImage-bouwscript, Debian-pakketscripts,
+               Flatpak-manifest
 docs/          status, gebruikershandleiding, toegankelijkheid, platformnotities
 ```
 
@@ -82,8 +83,8 @@ worden getest. De GUI (`daisy_ui`) bouwt daarop voort.
 
 - C++20-compiler (getest met GCC 15.2), CMake ≥ 3.22, Ninja of Make
 - Qt 6: `Core`, `Gui`, `Widgets`, `Multimedia`, `Network`, `Sql`, `WebEngineWidgets`,
-  `Test` (getest met Qt 6.10.2; minimaal Qt 6.5 gedeclareerd, nieuwere
-  WebEngine-permissie-API's zijn met versieguards afgeschermd)
+  `Test` (getest met Qt 6.8.3 en 6.10.2; minimaal Qt 6.5 gedeclareerd, nieuwere
+  WebEngine-permissie-API's en audiostreaminstellingen zijn met versieguards afgeschermd)
 - FFmpeg-ontwikkelbibliotheken: `libavformat`, `libavcodec`, `libavutil`,
   `libswresample`, `libavfilter` (voor `atempo`)
 - `libarchive`-ontwikkelbibliotheek
@@ -123,7 +124,8 @@ cmake --install build
 
 ## AppImage
 
-Een kant-en-klare x86_64-AppImage staat in `dist/`:
+Een kant-en-klare x86_64-AppImage staat in `dist/` en als asset bij de
+[GitHub-release](https://github.com/simondewaal1980/DaisyLinux/releases):
 
 ```bash
 chmod +x dist/DaisyLinux-0.1.0-x86_64.AppImage
@@ -131,25 +133,75 @@ chmod +x dist/DaisyLinux-0.1.0-x86_64.AppImage
 ./dist/DaisyLinux-0.1.0-x86_64.AppImage /pad/naar/boek.zip
 ```
 
-De AppImage bundelt de applicatie, Qt 6 (inclusief WebEngine, plugins, resources en
-locales), FFmpeg en libarchive; er zijn geen installatierechten nodig. De app-brede
-themakeuze (systeem, licht of donkere modus onder **Weergave → Thema**), de tijdsprong
-van 30 seconden tot 5 minuten, de slaaptimer en de bladwijzers zijn in de AppImage
-inbegrepen. Zonder FUSE werkt `--appimage-extract-and-run`. De AppImage is
-gebouwd en getest op Ubuntu 26.04 x86_64; voor oudere distributies (met een oudere
-glibc) moet hij daar opnieuw worden gebouwd.
+De release-AppImage (circa 148 MB) wordt gebouwd uit dezelfde draagbare runtime als het
+`.deb`-pakket: Qt 6.8.3 (officiële x86_64-build), FFmpeg 7.1.1 en libarchive 3.8.5,
+gecompileerd tegen de glibc van Ubuntu 22.04 (2.35). Daardoor werkt hij op Debian 12/13
+en Ubuntu 22.04/24.04/26.04 x86_64, mits de desktop-GPU-stack (Mesa/EGL/GLX) en
+basisbibliotheken aanwezig zijn. De app-brede themakeuze (systeem, licht of donkere modus
+onder **Weergave → Thema**), de tijdsprong van 30 seconden tot 5 minuten, de slaaptimer
+en de bladwijzers zijn inbegrepen. Zonder FUSE werkt `--appimage-extract-and-run`.
 
-Zelf bouwen vereist naast de bovengenoemde pakketten ook `patchelf` en `appimagetool`:
+Zelf bouwen kan op twee manieren:
 
 ```bash
+# 1. Vanuit de draagbare runtime (de route voor de release; zie packaging/deb/):
+packaging/deb/build-portable-deb.sh          # bouwt build/deb-cache/work/runtime + .deb
+packaging/appimage/build-appimage.sh --runtime build/deb-cache/work/runtime
+
+# 2. Vanuit de host-build en de lokaal geïnstalleerde Qt 6 (nodig: patchelf en appimagetool):
 packaging/appimage/build-appimage.sh
 # of met bestaande build en expliciete tools:
 PATCHELF=/pad/naar/patchelf APPIMAGETOOL=/pad/naar/appimagetool \
   packaging/appimage/build-appimage.sh --no-build
 ```
 
-Zie [`packaging/appimage/README.md`](packaging/appimage/README.md) voor werking,
+De hostroute erft de glibc- en Qt-versie van de bouwhost; gebruik voor bredere
+distributieondersteuning de draagbare runtime. Zie
+[`packaging/appimage/README.md`](packaging/appimage/README.md) voor werking,
 omgevingsvariabelen, testresultaten en beperkingen.
+
+## Debian/Ubuntu-pakket (.deb)
+
+Een kant-en-klaar Debian-pakket voor x86_64 staat in `dist/` en als asset bij de
+GitHub-release:
+
+```bash
+sudo apt install ./dist/DaisyLinux-0.1.0-amd64.deb
+daisyplayer
+daisyplayer /pad/naar/boek.zip
+```
+
+Het pakket `daisylinux` (versie 0.1.0-1) werkt op **Debian 12 (bookworm), Debian 13
+(trixie), Ubuntu 22.04, Ubuntu 24.04 en Ubuntu 26.04** (x86_64). Het installeert:
+
+- `/usr/bin/daisyplayer` (relatieve symlink naar de launcher in `/usr/lib/daisylinux`);
+- de applicatie, Qt 6.8.3, FFmpeg 7.1.1, libarchive 3.8.5, Qt-plugins, WebEngine-process,
+  -resources en -locales in `/usr/lib/daisylinux/`;
+- desktopbestand, SVG- en PNG-pictogram, README, gebruikershandleiding, copyright en
+  changelog onder `/usr/share/`.
+
+Alleen glibc (≥ 2.35), de C++-runtime (`libstdc++6`/`libgcc-s1`), de GPU-stack
+(OpenGL/EGL/GBM/Mesa) en de Wayland-bibliotheken komen van het systeem. X11/xcb,
+xkbcommon, Fontconfig/FreeType, D-Bus, NSS, OpenSSL, ICU en PulseAudio zitten in de
+bundel. De bijbehorende pakketafhankelijkheden (waaronder X11/xkbcommon, `xkb-data` en
+Mesa) en `fonts-dejavu-core` (aanbevolen) staan in het pakket. De `.deb` en de
+release-AppImage gebruiken dezelfde runtime en hebben dezelfde functionele inhoud.
+
+Zelf bouwen:
+
+```bash
+# Volledig vanaf nul in een Ubuntu 22.04-container (Docker, eenmalig circa 1 GB Qt-download):
+packaging/deb/build-portable-deb.sh
+
+# Alleen verpakken van een bestaande runtime met de AppDir-indeling:
+packaging/deb/build-deb.sh --runtime /pad/naar/runtime
+```
+
+Zie [`packaging/deb/README.md`](packaging/deb/README.md) voor de opbouw, achtergronden
+en de testmatrix.
+
+Bij de GitHub-release staat ook `SHA256SUMS` voor beide bestanden; controleer met
+`sha256sum -c SHA256SUMS` in de map met de gedownloade assets.
 
 ## Tests
 
@@ -222,7 +274,8 @@ browser focus heeft, en wanneer een modaal venster open is.
 - [`docs/gebruikershandleiding.md`](docs/gebruikershandleiding.md) — Nederlandstalige handleiding
 - [`docs/toegankelijkheid-testlijst.md`](docs/toegankelijkheid-testlijst.md) — Orca-, toetsenbord-, contrast- en schaalchecklist
 - [`docs/platformnotities.md`](docs/platformnotities.md) — Linux-audio, WebEngine, paden, desktopintegratie en Flatpak
-- [`packaging/appimage/`](packaging/appimage/) — AppImage-bouwscript, AppRun, excludelist en buildinstructies
+- [`packaging/appimage/`](packaging/appimage/) — AppImage-bouwscript (hostroute en `--runtime`), AppRun, excludelist en buildinstructies
+- [`packaging/deb/`](packaging/deb/) — Debian/Ubuntu-pakketscripts, draagbare runtime en buildinstructies
 - [`packaging/flatpak/`](packaging/flatpak/) — Flatpak-manifest en buildinstructies
 
 ## Beveiliging en privacy

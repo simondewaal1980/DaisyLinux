@@ -104,7 +104,7 @@ private:
     void updateColumnMargins();
     void updateHighlight(bool allowScroll, bool switchToPhraseDocument = true,
                          bool forceScroll = false);
-    void scrollRangeIntoView(const TextRange &range, bool selectTarget = false);
+    void scrollRangeIntoView(const TextRange &range, bool selectTarget = false, bool center = false);
     bool phraseAtPosition(int position, int *phraseIndex) const;
     QString documentForPhrase(int phraseIndex) const;
     void clearDocumentView();

@@ -16,6 +16,7 @@ ROOT_DIR=$(CDPATH= cd -- "$SCRIPT_DIR/../.." && pwd)
 
 APP_NAME="DaisyLinux"
 BUILD_DIR="${BUILD_DIR:-$ROOT_DIR/build}"
+RUNTIME=""
 OUTPUT=""
 DO_BUILD=1
 JOBS="${JOBS:-$(nproc 2>/dev/null || echo 2)}"
@@ -30,6 +31,9 @@ Gebruik: $(basename "$0") [opties]
 Opties:
   --no-build          Gebruik de bestaande build in --build-dir, zonder opnieuw te bouwen
   --build-dir MAP     Bouwmap met daisyplayer (standaard: $ROOT_DIR/build)
+  --runtime MAP       Gebruik een voorbereide runtime (usr/bin/daisyplayer, usr/lib,
+                      usr/plugins, ...) in plaats van de host-build en Qt-installatie;
+                      handig voor de draagbare runtime uit packaging/deb/
   --output BESTAND    Pad van de AppImage (standaard: dist/DaisyLinux-<versie>-<arch>.AppImage)
   -h, --help          Toon deze hulp
 
@@ -63,6 +67,12 @@ while (($#)); do
             shift
             ;;
         --build-dir=*) BUILD_DIR=${1#*=} ;;
+        --runtime)
+            (($# >= 2)) || die "--runtime vereist een map"
+            RUNTIME=$2
+            shift
+            ;;
+        --runtime=*) RUNTIME=${1#*=} ;;
         --output)
             (($# >= 2)) || die "--output vereist een bestandspad"
             OUTPUT=$2
@@ -112,10 +122,66 @@ find_tool() {
     return 1
 }
 
-PATCHELF=$(find_tool "${PATCHELF:-}" patchelf) ||
-    die "patchelf niet gevonden. Installeer patchelf of zet PATCHELF=/pad/naar/patchelf."
 APPIMAGETOOL=$(find_tool "${APPIMAGETOOL:-}" appimagetool) ||
     die "appimagetool niet gevonden. Installeer appimagetool of zet APPIMAGETOOL=/pad/naar/appimagetool."
+if [[ -z "$RUNTIME" ]]; then
+    PATCHELF=$(find_tool "${PATCHELF:-}" patchelf) ||
+        die "patchelf niet gevonden. Installeer patchelf of zet PATCHELF=/pad/naar/patchelf."
+fi
+
+# ---------------------------------------------------------------------------
+# 0. Voorbereide runtime verpakken (draagbare Debian/Ubuntu-runtime)
+# ---------------------------------------------------------------------------
+if [[ -n "$RUNTIME" ]]; then
+    RUNTIME=$(abs_path "$RUNTIME")
+    [[ -x "$RUNTIME/usr/bin/daisyplayer" ]] ||
+        die "Runtime onvolledig: $RUNTIME/usr/bin/daisyplayer ontbreekt."
+    [[ -x "$RUNTIME/usr/libexec/QtWebEngineProcess" ]] ||
+        die "Runtime onvolledig: $RUNTIME/usr/libexec/QtWebEngineProcess ontbreekt."
+    [[ -d "$RUNTIME/usr/lib" && -d "$RUNTIME/usr/plugins/platforms" ]] ||
+        die "Runtime onvolledig: usr/lib of usr/plugins/platforms ontbreekt."
+    [[ -f "$RUNTIME/usr/resources/qtwebengine_resources.pak" ]] ||
+        die "Runtime onvolledig: WebEngine-resources ontbreken."
+    [[ -d "$RUNTIME/usr/translations/qtwebengine_locales" ]] ||
+        die "Runtime onvolledig: WebEngine-locales ontbreken."
+
+    if [[ -z "${VERSION:-}" ]]; then
+        VERSION=$(sed -n 's/^project(DaisyLinux VERSION \([^ )]*\).*/\1/p' "$ROOT_DIR/CMakeLists.txt" | head -n 1)
+    fi
+    [[ -n "$VERSION" ]] || die "Kon de projectversie niet uit CMakeLists.txt lezen."
+    ARCH="${ARCH:-$(uname -m)}"
+    if [[ -z "$OUTPUT" ]]; then
+        OUTPUT="$ROOT_DIR/dist/${APP_NAME}-${VERSION}-${ARCH}.AppImage"
+    else
+        OUTPUT=$(abs_path "$OUTPUT")
+    fi
+    mkdir -p "$(dirname -- "$OUTPUT")"
+
+    APPIMAGE_WORK="$BUILD_DIR/appimage"
+    APPDIR="$APPIMAGE_WORK/AppDir"
+    log "AppDir uit runtime samenstellen: $APPDIR"
+    rm -rf "$APPDIR"
+    mkdir -p "$APPDIR/usr" "$APPDIR/usr/share/applications" \
+        "$APPDIR/usr/share/icons/hicolor/256x256/apps" \
+        "$APPDIR/usr/share/icons/hicolor/scalable/apps"
+    cp -a "$RUNTIME/usr/." "$APPDIR/usr/"
+
+    install -m 0755 "$SCRIPT_DIR/AppRun" "$APPDIR/AppRun"
+    install -m 0644 "$ROOT_DIR/packaging/daisyplayer.desktop" "$APPDIR/daisyplayer.desktop"
+    install -m 0644 "$SCRIPT_DIR/daisyplayer.png" "$APPDIR/daisyplayer.png"
+    install -m 0644 "$SCRIPT_DIR/daisyplayer.png" "$APPDIR/.DirIcon"
+    install -m 0644 "$ROOT_DIR/packaging/daisyplayer.desktop" "$APPDIR/usr/share/applications/daisyplayer.desktop"
+    install -m 0644 "$SCRIPT_DIR/daisyplayer.png" "$APPDIR/usr/share/icons/hicolor/256x256/apps/daisyplayer.png"
+    install -m 0644 "$ROOT_DIR/packaging/icons/daisyplayer.svg" "$APPDIR/usr/share/icons/hicolor/scalable/apps/daisyplayer.svg"
+
+    log "AppImage bouwen: $OUTPUT"
+    rm -f "$OUTPUT"
+    ARCH="$ARCH" VERSION="$VERSION" "$APPIMAGETOOL" --no-appstream "$APPDIR" "$OUTPUT" >&2
+    chmod 0755 "$OUTPUT"
+    log "Klaar: $OUTPUT ($(du -h "$OUTPUT" | cut -f1))"
+    printf '%s\n' "$OUTPUT"
+    exit 0
+fi
 
 # ---------------------------------------------------------------------------
 # 1. Bouwen (of bestaande build gebruiken)

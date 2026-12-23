@@ -6,6 +6,20 @@ libarchive, QtWebEngineProcess met resources/locales en de benodigde NSS-modules
 De AppImage heeft geen installatierechten nodig en laat `~/.local/share/DaisyLinux`
 en `~/.cache/DaisyLinux` ongemoeid bij het starten zelf.
 
+Er zijn twee bouwroutes:
+
+1. **Draagbare runtime (route voor de release).** De runtime wordt gebouwd in
+   Ubuntu 22.04 met de officiële Qt 6.8.3-binaries, FFmpeg 7.1.1 en libarchive 3.8.5
+   (zie [`../deb/README.md`](../deb/README.md)). Daarna verpakt
+   `build-appimage.sh --runtime MAP` deze runtime als AppImage. De release-Asset
+   `DaisyLinux-0.1.0-x86_64.AppImage` (circa 148 MB) is zo gebouwd en gebruikt
+   dezelfde runtime als het `.deb`-pakket.
+2. **Hostroute (standaard).** Zonder `--runtime` bouwt of hergebruikt het script
+   `daisyplayer` uit de bronmap en bundelt het de Qt-installatie van de bouwhost.
+   Deze route erft de glibc- en Qt-versie van de host; bijvoorbeeld op Ubuntu 26.04
+   vraagt het resultaat `GLIBC_2.43`. Gebruik voor bredere distributieondersteuning
+   route 1.
+
 Het kant-en-klare resultaat staat in `dist/`:
 
 ```bash
@@ -23,6 +37,26 @@ APPIMAGE_EXTRACT_AND_RUN=1 ./dist/DaisyLinux-0.1.0-x86_64.AppImage
 ```
 
 ## Zelf bouwen
+
+### Route 1: draagbare runtime
+
+```bash
+# Bouwt build/deb-cache/work/runtime (en het .deb) in een Ubuntu 22.04-container:
+packaging/deb/build-portable-deb.sh
+
+# Verpakt die runtime als AppImage:
+APPIMAGETOOL=/pad/naar/appimagetool \
+  packaging/appimage/build-appimage.sh \
+  --runtime build/deb-cache/work/runtime \
+  --output dist/DaisyLinux-0.1.0-x86_64.AppImage
+```
+
+Benodigd: `appimagetool` en een bestaande runtime met de AppDir-indeling
+(`usr/bin/daisyplayer`, `usr/lib`, `usr/libexec/QtWebEngineProcess`, `usr/plugins`,
+`usr/resources`, `usr/translations/qtwebengine_locales`). `patchelf` is niet nodig:
+de runtime is al van RPATH's voorzien.
+
+### Route 2: hostbuild
 
 Benodigd naast de gewone bouwafhankelijkheden uit de hoofd-README:
 
@@ -44,17 +78,15 @@ packaging/appimage/build-appimage.sh
 # Alleen verpakken, bestaande build gebruiken en tools expliciet aanwijzen:
 PATCHELF=/pad/naar/patchelf \
 APPIMAGETOOL=/pad/naar/appimagetool-x86_64.AppImage \
-packaging/appimage/build-appimage.sh --no-build
-
-# Eigen uitvoernaam:
-packaging/appimage/build-appimage.sh --output dist/DaisyLinux.AppImage
+  packaging/appimage/build-appimage.sh --no-build
 ```
 
 De opties en omgevingsvariabelen staan in `build-appimage.sh --help`. De belangrijkste
-zijn `--no-build`, `--build-dir`, `--output`, `APPIMAGETOOL`, `PATCHELF`, `QTPATHS`,
-`QT_PLUGINS`, `QT_LIBEXECS`, `QT_RESOURCES`, `QT_TRANSLATIONS`, `VERSION` en `ARCH`.
+zijn `--no-build`, `--build-dir`, `--runtime`, `--output`, `APPIMAGETOOL`, `PATCHELF`,
+`QTPATHS`, `QT_PLUGINS`, `QT_LIBEXECS`, `QT_RESOURCES`, `QT_TRANSLATIONS`, `VERSION` en
+`ARCH`.
 
-### Wat het script doet
+### Wat de hostroute doet
 
 1. Bouwt `daisyplayer` (tenzij `--no-build` is opgegeven) en maakt een schone AppDir
    onder `build/appimage/AppDir`.
@@ -62,54 +94,51 @@ zijn `--no-build`, `--build-dir`, `--output`, `APPIMAGETOOL`, `PATCHELF`, `QTPAT
    WebEngine-resources en -locales, pictogram en desktopbestand.
 3. Verzamelt recursief alle gedeelde bibliotheken uit `ldd`, met uitzondering van de
    standaard AppImage-`excludelist` (glibc, `libstdc++`, `libGL`/`libEGL`, X11/Wayland-
-   basis, fontconfig/freetype, enzovoort). Die basibliotheken komen van het hostsysteem.
+   basis, fontconfig/freetype, enzovoort). Die basisbibliotheken komen van het hostsysteem.
 4. Zet met `patchelf` relatieve RPATH's (`$ORIGIN`) en controleert met `ldd` dat niets
    ontbreekt.
 5. Verpakt de AppDir met `appimagetool` tot `DaisyLinux-<versie>-<arch>.AppImage`.
 
+Bij `--runtime` slaat het script de stappen 1, 3 en 4 over: de runtime wordt ongewijzigd
+in de AppDir geplaatst en met `AppRun`, desktopbestand en pictogrammen verpakt.
+
 `AppRun` zet `LD_LIBRARY_PATH`, `QT_PLUGIN_PATH`, `QT_QPA_PLATFORM_PLUGIN_PATH`,
 `QTWEBENGINEPROCESS_PATH`, `QTWEBENGINE_RESOURCES_PATH` en
-`QTWEBENGINE_LOCALES_PATH` naar de mappen in de AppImage. De applicatie zelf schakelt
-de Chromium-sandbox niet uit.
+`QTWEBENGINE_LOCALES_PATH` naar de mappen in de AppImage en start daarna
+`usr/bin/daisyplayer`. De applicatie zelf schakelt de Chromium-sandbox niet uit.
 
 ## Geverifieerd
 
-De meegeleverde AppImage (`DaisyLinux-0.1.0-x86_64.AppImage`, ongeveer 224 MB) is op
-23 december 2026 opnieuw gebouwd met de app-brede donkere modus (**Weergave → Thema →
-Donkere modus**), de **tijdsprong van 30 seconden tot 5 minuten** (keuzelijst,
-knoppen terug/vooruit, `Alt+Pijl links`/`Alt+Pijl rechts` en onthouden grootte), de
-**slaaptimer met aftelling** en **handmatige en automatische bladwijzers** (automatisch
-bij afspelen, pauzeren, stoppen, slaaptimer en boekuit). De AppImage is getest op
-Ubuntu 26.04 x86_64 (KDE, Wayland-sessie) met Qt 6.10.2, FFmpeg 8.0.1, libarchive 3.8.5
-en GCC 15.2:
+De release-AppImage (`DaisyLinux-0.1.0-x86_64.AppImage`, circa 148 MB) is op
+23 december 2026 gebouwd met `build-appimage.sh --runtime` uit de draagbare runtime
+(Qt 6.8.3, FFmpeg 7.1.1, libarchive 3.8.5, gebouwd op Ubuntu 22.04) en getest op
+Ubuntu 26.04 x86_64 (KDE, Wayland-sessie):
 
 - `--version` en `--help` via zowel de FUSE-mount als `--appimage-extract-and-run`;
-- starten in een echte Wayland-sessie (gebruikt de meegeleverde `libqwayland.so` en
-  Wayland-shellintegratie) en expliciet onder XCB (`QT_QPA_PLATFORM=xcb`);
-- GUI-start en importeren van een DAISY 2.02-ZIP via de opdrachtregel;
-- de interne browser: startpagina in WebEngine, rendererproces vanuit de AppImage en
-  navigatie naar `https://example.com/` (TLS via de meegeleverde NSS/OpenSSL-stack);
-- offscreen opstartcontrole met automatische import via de opdrachtregel; de aangemaakte
-  catalogus heeft schemaversie 3 met de nieuwe `kind`-kolom voor bladwijzers;
-- de volledige `test_gui`-suite (13 testfuncties, inclusief de tijdsprongtest,
-  donkere-modus-test, slaaptimer-aftelling en automatische/handmatige bladwijzers) tegen
-  de bibliotheken, plugins en WebEngine-resources uit de AppDir, offscreen met
-  `QTWEBENGINE_CHROMIUM_FLAGS=--disable-gpu` (zoals ook in CTest); de ingesloten
-  `daisyplayer` is gecontroleerd op de aanwezigheid van de nieuwe functionaliteit
-  (`Tijdsprong`, `Tijdspronggrootte`, `Alt+pijl links`/`rechts`,
-  `Automatische bladwijzer`, `Handmatige bladwijzer toevoegen`, slaaptimerstatus);
-- geen onresolveerbare bibliotheekafhankelijkheden in de AppDir.
+- starten in de echte Wayland-sessie: gebruikt de meegeleverde Wayland-plugin en
+  Wayland-EGL met GPU-versnelling (`Chromium GL Backend: desktop`, `Using EGL: yes`);
+- starten onder XCB (`QT_QPA_PLATFORM=xcb`) met GLX (`Using GLX: yes`);
+- de volledige `test_gui`-suite (15 testfuncties, inclusief donkere modus, tijdsprong,
+  slaaptimer, automatische/handmatige bladwijzers, covers, dialogen en de echte
+  WebEngine-startpagina en download) tegen dezelfde runtime: geslaagd in de echte
+  Wayland-sessie, onder XCB en offscreen;
+- dezelfde runtime is als `.deb` geïnstalleerd en getest in schone Debian 12/13- en
+  Ubuntu 22.04/24.04/26.04-containers (zie [`../deb/README.md`](../deb/README.md));
+- geen onresolveerbare bibliotheekafhankelijkheden in de runtime.
 
 ## Beperkingen
 
-- **Platform:** de AppImage is x86_64 en gebouwd tegen Ubuntu 26.04. De Qt 6.10.2-
-  runtimebibliotheken en enkele meegebundelde bibliotheken vragen `GLIBC_2.43`;
-  gebruik daarom bij voorkeur Ubuntu 26.04 of nieuwer. Voor oudere distributies moet de
-  AppImage in die distributie (of een container met een passende toolchain) opnieuw
-  worden gebouwd.
+- **Platform:** uitsluitend x86_64. De release-AppImage is gebouwd tegen glibc 2.35 en
+  werkt daardoor op Debian 12/13 en Ubuntu 22.04/24.04/26.04. Voor distributies met een
+  oudere glibc moet in die distributie (of een container met een passende toolchain)
+  opnieuw worden gebouwd.
 - **Hostbibliotheken:** zoals bij AppImage gebruikelijk komen glibc, `libstdc++`,
-  OpenGL/EGL, X11/Wayland-basis, fontconfig/freetype en audio-als-`libasound` van het
-  hostsysteem. De AppImage is alleen op Ubuntu 26.04 getest, niet op andere distro's.
+  `libgcc_s`, OpenGL/EGL/GBM en Mesa, en de Wayland-bibliotheken van het hostsysteem.
+  De GPU-stack moet op de host werken; dit is getest op Ubuntu 26.04, niet op iedere
+  GPU/drivercombinatie of desktopomgeving.
+- **Hostroute:** de standaardroute zonder `--runtime` gebruikt de Qt- en glibc-versie
+  van de bouwhost; het resultaat is dan alleen bruikbaar op systemen met een minstens
+  even nieuwe glibc.
 - **Geen ingebouwde updates:** er is geen update-informatie (`-u`) ingebed en er wordt
   geen `.zsync`-bestand gemaakt.
 - **Audiohardware en externe accounts:** dezelfde grenzen als in `docs/status.md`

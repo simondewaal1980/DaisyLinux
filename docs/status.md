@@ -7,10 +7,14 @@ Datum: 23 december 2026.
 De fasen 0 tot en met 5 uit `PLAN.md` zijn in broncode uitgewerkt. De applicatie bouwt
 als `daisyplayer`, de kernbibliotheek `daisy_core` en de GUI-bibliotheek `daisy_ui`
 bouwen schoon met de beschikbare toolchain. Alle zes automatische testreeksen slagen
-(64 testfuncties, inclusief offscreen GUI- en echte WebEngine-tests). Daarnaast is een
-zelfstandige x86_64-AppImage met de app-brede donkere modus, de tijdsprong van
+(64 testfuncties, inclusief offscreen GUI- en echte WebEngine-tests). Daarnaast zijn een
+zelfstandige x86_64-AppImage en een Debian/Ubuntu-pakket gebouwd:
+`dist/DaisyLinux-0.1.0-x86_64.AppImage` en `dist/DaisyLinux-0.1.0-amd64.deb`. Beide
+delen dezelfde draagbare runtime (officiële Qt 6.8.3, FFmpeg 7.1.1 en libarchive 3.8.5,
+gebouwd op Ubuntu 22.04/glibc 2.35) met de app-brede donkere modus, de tijdsprong van
 30 seconden tot 5 minuten, de slaaptimer met aftelling en handmatige/automatische
-bladwijzers gebouwd en getest: `dist/DaisyLinux-0.1.0-x86_64.AppImage`.
+bladwijzers. Het `.deb`-pakket en de AppImage zijn getest op Debian 12/13 en Ubuntu
+22.04/24.04/26.04 (x86_64).
 
 Wat in deze omgeving **niet** handmatig geverifieerd kon worden, staat hieronder bij
 "NIET geverifieerd". Er worden geen claims gedaan over volledige compatibiliteit met
@@ -20,13 +24,14 @@ echte Passend Lezen-, ABC- of willekeurige commerciële DAISY-producties.
 
 | Onderdeel | Bevinding |
 |---|---|
-| Besturingssysteem | Ubuntu 26.04.1 LTS |
-| Compiler | GCC 15.2.0 |
-| CMake / Ninja | CMake 4.2.3, Ninja |
-| Qt | 6.10.2 (runtimebibliotheken aanwezig) |
-| FFmpeg | 8.0.1 (libavformat 62, libavcodec 62, libavfilter 11, libswresample 6) |
-| libarchive | 3.8.5 |
-| AppImage | `patchelf` 0.18.0 en `appimagetool` continuous (5735cc5) opgehaald in `/tmp`; AppImage gebouwd en getest |
+| Besturingssysteem | Ubuntu 26.04.1 LTS (host); bouw- en testcontainers Ubuntu 22.04, 24.04, 26.04 en Debian 12, 13 (x86_64) |
+| Compiler | Host: GCC 15.2.0; draagbare runtime: GCC 11.4.0 (Ubuntu 22.04) |
+| CMake / Ninja | CMake 4.2.3 (host), 3.22.1 (Ubuntu 22.04-container), Ninja |
+| Qt | Host: 6.10.2; draagbare runtime: officiële Qt 6.8.3 voor Linux x86_64 |
+| FFmpeg | Host: 8.0.1; draagbare runtime: 7.1.1 (uit bron gebouwd, gedeelde LGPL-bibliotheken) |
+| libarchive | Host: 3.8.5; draagbare runtime: 3.8.5 (uit bron gebouwd zonder libxml2/ICU) |
+| AppImage | `patchelf` 0.18.0 en `appimagetool` continuous (5735cc5) in `/tmp/opencode`; release-AppImage via `build-appimage.sh --runtime` |
+| Debian-pakket | `dpkg-deb` 1.22; gebouwd met `packaging/deb/build-portable-deb.sh` in een Ubuntu 22.04-container; getest in vijf schone distributiecontainers |
 | Flatpak | binary aanwezig; geen runtime/remote gecontroleerd en niet gebouwd |
 
 De ontwikkelpakketten van Qt, FFmpeg en libarchive waren in het systeem niet
@@ -106,24 +111,38 @@ Op een normale ontwikkelmachine met de in de README genoemde `-dev`-pakketten vo
 - **Toegankelijkheid (programmatisch):** knoppen, invoervelden, keuzelijsten, schuiven,
   lijsten/bomen, tekstweergave en statusregel hebben toegankelijke namen; statustekst
   wordt bijgewerkt en als toegankelijkheidsgebeurtenis gemeld.
-- **AppImage:** `packaging/appimage/build-appimage.sh` bouwt
-  `dist/DaisyLinux-0.1.0-x86_64.AppImage` (224 MB, 550 MB uitgepakt, 234.243.264 bytes)
-  met de themakeuze, tijdsprong van 30 seconden tot 5 minuten, slaaptimer-aftelling en
-  handmatige/automatische bladwijzers. De AppDir is gecontroleerd op ontbrekende
-  bibliotheekafhankelijkheden en de ingesloten `daisyplayer` bevat de nieuwe
-  functionaliteit (`Tijdsprong`, `Tijdspronggrootte`,
-  `Spring %1 terug (Alt+pijl links)`, `Automatische bladwijzer`,
-  `Handmatige bladwijzer toevoegen`, `Slaaptimer: afspelen gepauzeerd`). `--version` en
-  `--help` werken via de FUSE-mount en via `--appimage-extract-and-run`. Een offscreen
-  start met automatische ZIP-import via de opdrachtregel werkte in de AppImage
-  (catalogus en omslag aangemaakt). De applicatie start in de echte Wayland-sessie (met
-  de meegeleverde `libqwayland.so` en shellintegratie) en onder XCB; de interne browser
-  werkte in de echte XCB-sessie met WebEngine-renderer en sandbox, inclusief het laden
-  van `https://example.com/` (TLS). De volledige `test_gui`-suite (13 testfuncties,
-  inclusief `readerTimeJumpControlsAndPersistence`, `appDarkModeSwitchesAndPersists`,
-  `readerSleepTimerAndAutomaticBookmarks` en `readerPlaybackKeyboardBookmarksAndProgress`)
-  slaagde tegen de AppDir-bibliotheken, -plugins en WebEngine-resources (offscreen,
-  `QTWEBENGINE_CHROMIUM_FLAGS=--disable-gpu`).
+- **AppImage:** `packaging/appimage/build-appimage.sh --runtime` bouwt
+  `dist/DaisyLinux-0.1.0-x86_64.AppImage` (148 MB) uit de draagbare runtime met Qt 6.8.3,
+  FFmpeg 7.1.1 en libarchive 3.8.5. De AppImage bevat de themakeuze, tijdsprong,
+  slaaptimer-aftelling en handmatige/automatische bladwijzers. `--version` werkt via de
+  FUSE-mount en via `--appimage-extract-and-run`. In de echte Wayland-sessie gebruikt de
+  AppImage Wayland-EGL met GPU-versnelling (`Chromium GL Backend: desktop`,
+  `Using EGL: yes`); onder XCB werkt GLX (`Using GLX: yes`). De volledige `test_gui`-suite
+  (15 testfuncties) slaagde tegen dezelfde runtime in de echte Wayland-sessie, onder XCB
+  en offscreen; er zijn geen onresolveerbare bibliotheekafhankelijkheden.
+- **Debian/Ubuntu-pakket:** `packaging/deb/build-portable-deb.sh` bouwt
+  `dist/DaisyLinux-0.1.0-amd64.deb` (106 MB, geïnstalleerd 374 MB) vanaf nul in een
+  Ubuntu 22.04-container: FFmpeg 7.1.1 en libarchive 3.8.5 uit bron, `daisyplayer` met
+  Qt 6.8.3, `ctest` 6/6 geslaagd in de container, runtime gebundeld onder
+  `/usr/lib/daisylinux` en verpakt met `dpkg-deb --root-owner-group -Zxz`. Het pakket is
+  met `apt-get install` geïnstalleerd in schone `debian:12-slim`, `debian:13-slim`,
+  `ubuntu:22.04`, `ubuntu:24.04` en `ubuntu:26.04`-containers; alle afhankelijkheden
+  werden automatisch gevonden en `daisyplayer --version` gaf `daisyplayer 0.1.0`.
+  In elke container slaagde de volledige `test_gui`-suite (15/15 testfuncties) tegen de
+  geïnstalleerde runtime (offscreen, WebEngine-sandbox uit). Op de Ubuntu 26.04-host
+  slaagde `test_gui` (15/15) tegen de uitgepakte pakketruntime in de echte Wayland-sessie
+  én onder `QT_QPA_PLATFORM=xcb`, met host-GPU en sandbox aan. Desktopbestand,
+  pictogrammen, documentatie, relatieve symlink `/usr/bin/daisyplayer` en `ldd`-
+  afhankelijkheden zijn gecontroleerd; van buiten de bundel worden alleen glibc,
+  `libstdc++`/`libgcc_s`, de GPU-stack en de Wayland-bibliotheken gebruikt.
+- **Qt 6.8.3-compatibiliteit:** de build met officiële Qt 6.8.3 (voor de draagbare runtime)
+  liet twee punten zien die daarna zijn opgelost: `QAudioSink::setBufferFrameCount`
+  bestaat pas sinds Qt 6.10 en is met een `QT_VERSION`-guard vervangen door
+  `setBufferSize` op oudere Qt-versies; bij het opnieuw inschakelen van **Tekst volgen**
+  of expliciete navigatie wordt de huidige passage nu gecentreerd in beeld gebracht, ook
+  als die aan de rand van de viewport nog zichtbaar was. Alle 6 testreeksen (64
+  testfuncties) slagen zowel met Qt 6.10.2 (host) als met Qt 6.8.3 (Ubuntu 22.04-container
+  en Debian 12-container).
 
 ## NIET geverifieerd (handmatig nodig)
 
@@ -149,11 +168,14 @@ Op een normale ontwikkelmachine met de in de README genoemde `-dev`-pakketten vo
   specifieke eigenaardigheden in echte boeken kunnen extra tolerantie vereisen.
 - **WAV-ADPCM:** ondersteuning hangt af van de FFmpeg-build; niet met een echte
   ADPCM-fixture getest. Sigtuna-ADPCM2 wordt gedetecteerd en overgeslagen.
-- **AppImage op andere distributies:** alleen getest op Ubuntu 26.04 x86_64 (KDE,
-  Wayland en XCB). De Qt 6.10.2-bibliotheken vragen `GLIBC_2.43`; uitvoering op
-  distributies met een oudere glibc of een andere architectuur is niet getest en vergt
-  een aparte build. Automatische desktopintegratie (AppImageLauncher) en
-  update-informatie zijn niet ingericht.
+- **Debian-pakket en AppImage op andere distributies/architecturen:** de `.deb` is in
+  schone containers op Debian 12/13 en Ubuntu 22.04/24.04/26.04 offscreen getest; de
+  echte grafische sessie (Wayland en XCB) is alleen op de Ubuntu 26.04-host getest. Een
+  grafische sessie op Debian zelf, andere architecturen dan x86_64 en distributies met
+  glibc < 2.35 (zoals Debian 11) zijn niet getest of ondersteund. Automatische
+  desktopintegratie (AppImageLauncher), `.zsync` en ingebouwde updates zijn niet
+  ingericht. De sandbox van WebEngine is in de containertests uitgeschakeld (offscreen);
+  op de Ubuntu 26.04-host slaagde de WebEngine-test met sandbox aan.
 - **Flatpak-build:** manifest en instructies zijn aanwezig, maar niet gebouwd omdat de
   Flatpak-runtime/remote niet beschikbaar/gecontroleerd is.
 - **Prestaties bij zeer grote boeken:** er zijn limieten en efficiënte paden
@@ -161,6 +183,20 @@ Op een normale ontwikkelmachine met de in de README genoemde `-dev`-pakketten vo
 
 ## Afwijkingen en gemaakte keuzes
 
+- **Draagbare runtime voor `.deb` en AppImage:** beide release-assets delen een in
+  Ubuntu 22.04 gebouwde runtime met officiële Qt 6.8.3, FFmpeg 7.1.1 en libarchive 3.8.5.
+  Daardoor vragen ze `GLIBC_2.35` in plaats van de `GLIBC_2.43` van de Ubuntu
+  26.04-hostbuild. Het `.deb` installeert de runtime als privébestanden onder
+  `/usr/lib/daisylinux` (conform Debian-beleid voor architectuurafhankelijke privédelen);
+  `/usr/bin/daisyplayer` is een relatieve symlink naar de launcher. Glibc, `libstdc++`,
+  `libgcc_s`, de GPU-stack (Mesa/EGL/GLX/GBM/libdrm) en de Wayland-bibliotheken komen
+  van het systeem. Het mee-bundelen van een oudere `libstdc++` of Wayland-client bleek
+  op nieuwere hosts EGL/GLX te breken; de uitsluitlijst in `stage-runtime.sh` en de
+  `Depends` van het pakket zijn daarop afgestemd. Zie `packaging/deb/README.md`.
+- **AppImage-release:** de release-AppImage wordt met
+  `packaging/appimage/build-appimage.sh --runtime` uit dezelfde draagbare runtime gebouwd
+  (148 MB in plaats van de eerdere 224 MB hostbuild). De klassieke hostroute blijft
+  beschikbaar zonder `--runtime` en gebruikt dan de Qt- en glibc-versie van de bouwhost.
 - **Bladwijzers (handmatig en automatisch):** bestaande databases worden met
   schemaversie 3 uitgebreid met een `kind`-kolom (`manual` of `automatic`); bestaande
   bladwijzers blijven als handmatig bewaard. De handmatige functie (`B` of de knop)
@@ -209,5 +245,7 @@ Op een normale ontwikkelmachine met de in de README genoemde `-dev`-pakketten vo
 - **Extra navigatie:** naast de gevraagde mogelijkheden zijn een "Ga naar..."-dialoog
   (pagina, percentage, tijd) en sneltoetsen Shift+PageUp/PageDown voor koppen van
   hetzelfde of hoger niveau toegevoegd.
-- **Qt-versie:** CMake vraagt Qt 6.5 of nieuwer; gebouwd en getest met Qt 6.10.2. De
-  WebEngine-permissie-API is met `QT_VERSION`-guards afgeschermd voor nieuwere Qt.
+- **Qt-versie:** CMake vraagt Qt 6.5 of nieuwer; gebouwd en getest met Qt 6.8.3
+  (draagbare runtime) en Qt 6.10.2 (host). De WebEngine-permissie-API en
+  `QAudioSink::setBufferSize`/`setBufferFrameCount` zijn met `QT_VERSION`-guards
+  afgeschermd voor verschillende Qt-versies.

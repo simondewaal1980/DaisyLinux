@@ -1,0 +1,10 @@
+daisylinux (0.1.0-1) unstable; urgency=medium
+
+  * Eerste release van DaisyLinux als zelfstandig Debian-pakket.
+  * Bundelt Qt 6.8.3, FFmpeg 7.1.1 en libarchive in /usr/lib/daisylinux,
+    zodat het pakket werkt op Debian 12/13 en Ubuntu 22.04/24.04/26.04.
+  * Inclusief de app-brede donkere modus, tijdsprong van 30 seconden tot
+    5 minuten, slaaptimer, handmatige en automatische bladwijzers,
+    coverbeheer en de interne browser.
+
+ -- Simon de Waal <simondewaal1980@users.noreply.github.com>  Wed, 23 Dec 2026 19:00:00 +0100

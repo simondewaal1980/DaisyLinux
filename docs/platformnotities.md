@@ -96,30 +96,52 @@ bestand in de downloadmap staan.
 - `cmake --install build` installeert het programma, desktopbestand en pictogram onder
   de gekozen prefix.
 
+## Debian/Ubuntu-pakket
+
+`packaging/deb/` bouwt het pakket `daisylinux` (x86_64). Het releasepakket
+`DaisyLinux-0.1.0-amd64.deb` (circa 106 MB) is gebouwd in Ubuntu 22.04 en installeert de
+runtime onder `/usr/lib/daisylinux`; `/usr/bin/daisyplayer` is een relatieve symlink naar
+`/usr/lib/daisylinux/daisyplayer-launcher`. De launcher zet dezelfde zoekpaden als
+`AppRun` en start `bin/daisyplayer`. De runtime is opgebouwd uit de officiële Qt
+6.8.3-binaries, FFmpeg 7.1.1 en libarchive 3.8.5 (beide uit bron in Ubuntu 22.04).
+
+Van het systeem komen glibc (≥ 2.35), `libstdc++6` (≥ 12), `libgcc-s1`, de GPU-stack
+(Mesa/OpenGL/EGL/GBM/libdrm) en de Wayland-bibliotheken. De runtime bundelt daarnaast
+Qt, FFmpeg, libarchive, X11/xcb, xkbcommon, Fontconfig/FreeType, D-Bus, NSS, OpenSSL,
+ICU, PulseAudio en overige afhankelijkheden. X11/xkbcommon, `xkb-data` en Mesa staan
+daarnaast in `Depends` (voor de host-GPU-stack en toetsenbordgegevens);
+`fonts-dejavu-core` is aanbevolen. Een belangrijke reden
+om `libstdc++` en de Wayland-bibliotheken niet mee te bundelen: de Mesa-stack van een
+nieuwere distributie (Ubuntu 26.04) is tegen de nieuwere systeemversies gebouwd; een
+oudere meegebundelde `libstdc++` of `libwayland-client` laat EGL/GLX daar mislukken.
+Met de uitsluitlijst in `packaging/deb/stage-runtime.sh` werkt zowel Wayland-EGL als
+X11/GLX met de host-GPU-stack.
+
+Het pakket is getest op Debian 12/13 en Ubuntu 22.04/24.04/26.04 (schone containers,
+offscreen GUI-testsuite) en op Ubuntu 26.04 in een echte Wayland- en XCB-sessie. Zie
+[`packaging/deb/README.md`](../packaging/deb/README.md).
+
 ## AppImage
 
-`packaging/appimage/build-appimage.sh` verpakt de Release-build als zelfstandige
-x86_64-AppImage in `dist/`. De AppDir bevat `daisyplayer`, `QtWebEngineProcess`, de
-Qt-bibliotheken en -plugins voor X11, Wayland, offscreen, afbeeldingen, SQLite,
-multimedia en TLS, de WebEngine-resources en -locales, FFmpeg, libarchive en de
-benodigde NSS-modules. De standaard AppImage-`excludelist` blijft van toepassing:
-glibc, `libstdc++`, OpenGL/EGL, X11/Wayland-basis, fontconfig/freetype en
-`libasound` komen van het hostsysteem.
+`packaging/appimage/build-appimage.sh` verpakt een runtime als zelfstandige x86_64-
+AppImage. De release-AppImage (`DaisyLinux-0.1.0-x86_64.AppImage`, circa 148 MB) wordt
+met `--runtime` gebouwd uit dezelfde draagbare Ubuntu 22.04-runtime als het `.deb`-pakket
+(Qt 6.8.3, FFmpeg 7.1.1, libarchive 3.8.5, glibc 2.35). Daardoor werkt de release-AppImage
+op Debian 12/13 en Ubuntu 22.04/24.04/26.04, mits de host-GPU-stack en de
+basisbibliotheken aanwezig zijn. Zonder `--runtime` bouwt het script op de klassieke
+hostroute: het gebruikt dan de applicatie en Qt-installatie van de bouwhost en de
+standaard AppImage-`excludelist` (glibc, `libstdc++`, OpenGL/EGL, X11/Wayland-basis,
+fontconfig/freetype en `libasound` komen van de host). Die hostroute erft de glibc-versie
+van de bouwhost.
 
 `AppRun` zet de relatieve zoekpaden (`LD_LIBRARY_PATH`, `QT_PLUGIN_PATH`,
 `QT_QPA_PLATFORM_PLUGIN_PATH`, `QTWEBENGINEPROCESS_PATH`,
 `QTWEBENGINE_RESOURCES_PATH`, `QTWEBENGINE_LOCALES_PATH`) naar de gemounte AppDir en
-start daarna `usr/bin/daisyplayer`. De RPATH's van de meegebundelde ELF-bestanden
-staan op `$ORIGIN`. De applicatie schakelt de Chromium-sandbox niet uit. In de geteste
-Ubuntu 26.04-sessie werkte de interne browser met sandbox onder XCB; de Wayland-start
-met de meegeleverde platformplugin en WebEngine-processen is apart gecontroleerd.
-
-De gebouwde AppImage (`DaisyLinux-0.1.0-x86_64.AppImage`) is ongeveer 224 MB en is
-op Ubuntu 26.04 getest. Omdat de Qt 6.10.2-bibliotheken `GLIBC_2.43` vragen, is deze
-build niet bedoeld voor distributies met een oudere glibc; bouw daar opnieuw met
-`packaging/appimage/build-appimage.sh`. Zonder FUSE kan de AppImage met
-`--appimage-extract-and-run` worden gestart. Zie
-[`packaging/appimage/README.md`](../packaging/appimage/README.md).
+start daarna `usr/bin/daisyplayer`. De RPATH's van de meegebundelde ELF-bestanden staan
+op `$ORIGIN`. De applicatie schakelt de Chromium-sandbox niet uit. De release-AppImage is
+getest via FUSE en `--appimage-extract-and-run`, in een Wayland-sessie (Wayland-EGL,
+GPU-versnelling) en onder XCB (GLX), en de volledige `test_gui`-suite slaagde tegen
+dezelfde runtime. Zie [`packaging/appimage/README.md`](../packaging/appimage/README.md).
 
 ## Flatpak
 

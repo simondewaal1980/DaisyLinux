@@ -58,7 +58,12 @@ bool QAudioSinkOutput::start(const PcmFormat &format, QString *error)
     }
 
     sink_ = new QAudioSink(device, af);
-    sink_->setBufferFrameCount(qMax(1024, format.sampleRate / 10)); // ~100 ms
+    const qsizetype bufferFrames = qMax(1024, format.sampleRate / 10); // ~100 ms
+#if QT_VERSION >= QT_VERSION_CHECK(6, 10, 0)
+    sink_->setBufferFrameCount(bufferFrames);
+#else
+    sink_->setBufferSize(bufferFrames * format.channels * static_cast<qsizetype>(sizeof(qint16)));
+#endif
     sink_->setVolume(volume_);
     io_ = sink_->start();
     if (!io_ || sink_->error() != QtAudio::NoError) {
