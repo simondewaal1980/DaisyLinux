@@ -130,9 +130,9 @@ Een kant-en-klare x86_64-AppImage staat in `dist/` en als asset bij de
 [GitHub-release](https://github.com/simondewaal1980/DaisyLinux/releases):
 
 ```bash
-chmod +x dist/DaisyLinux-0.2.0-x86_64.AppImage
-./dist/DaisyLinux-0.2.0-x86_64.AppImage
-./dist/DaisyLinux-0.2.0-x86_64.AppImage /pad/naar/boek.zip
+chmod +x dist/DaisyLinux-1.0.0-x86_64.AppImage
+./dist/DaisyLinux-1.0.0-x86_64.AppImage
+./dist/DaisyLinux-1.0.0-x86_64.AppImage /pad/naar/boek.zip
 ```
 
 De release-AppImage (circa 148 MB) wordt gebouwd uit dezelfde draagbare runtime als het
@@ -168,12 +168,12 @@ Een kant-en-klaar Debian-pakket voor x86_64 staat in `dist/` en als asset bij de
 GitHub-release:
 
 ```bash
-sudo apt install ./dist/DaisyLinux-0.2.0-amd64.deb
+sudo apt install ./dist/DaisyLinux-1.0.0-amd64.deb
 daisyplayer
 daisyplayer /pad/naar/boek.zip
 ```
 
-Het pakket `daisylinux` (versie 0.2.0-4) werkt op **Debian 12 (bookworm), Debian 13
+Het pakket `daisylinux` (versie 1.0.0-1) werkt op **Debian 12 (bookworm), Debian 13
 (trixie), Ubuntu 22.04, Ubuntu 24.04 en Ubuntu 26.04** (x86_64). Het installeert:
 
 - `/usr/bin/daisyplayer` (relatieve symlink naar de launcher in `/usr/lib/daisylinux`);

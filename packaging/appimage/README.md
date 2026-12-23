@@ -12,7 +12,7 @@ Er zijn twee bouwroutes:
    Ubuntu 22.04 met de officiële Qt 6.8.3-binaries, FFmpeg 7.1.1 en libarchive 3.8.5
    (zie [`../deb/README.md`](../deb/README.md)). Daarna verpakt
    `build-appimage.sh --runtime MAP` deze runtime als AppImage. De release-Asset
-   `DaisyLinux-0.2.0-x86_64.AppImage` (circa 148 MB) is zo gebouwd en gebruikt
+   `DaisyLinux-1.0.0-x86_64.AppImage` (circa 148 MB) is zo gebouwd en gebruikt
    dezelfde runtime als het `.deb`-pakket.
 2. **Hostroute (standaard).** Zonder `--runtime` bouwt of hergebruikt het script
    `daisyplayer` uit de bronmap en bundelt het de Qt-installatie van de bouwhost.
@@ -23,17 +23,17 @@ Er zijn twee bouwroutes:
 Het kant-en-klare resultaat staat in `dist/`:
 
 ```bash
-chmod +x dist/DaisyLinux-0.2.0-x86_64.AppImage
-./dist/DaisyLinux-0.2.0-x86_64.AppImage
-./dist/DaisyLinux-0.2.0-x86_64.AppImage /pad/naar/boek.zip
+chmod +x dist/DaisyLinux-1.0.0-x86_64.AppImage
+./dist/DaisyLinux-1.0.0-x86_64.AppImage
+./dist/DaisyLinux-1.0.0-x86_64.AppImage /pad/naar/boek.zip
 ```
 
 Kan de omgeving geen FUSE-mount maken, bijvoorbeeld in een container, gebruik dan:
 
 ```bash
-./dist/DaisyLinux-0.2.0-x86_64.AppImage --appimage-extract-and-run
+./dist/DaisyLinux-1.0.0-x86_64.AppImage --appimage-extract-and-run
 # of:
-APPIMAGE_EXTRACT_AND_RUN=1 ./dist/DaisyLinux-0.2.0-x86_64.AppImage
+APPIMAGE_EXTRACT_AND_RUN=1 ./dist/DaisyLinux-1.0.0-x86_64.AppImage
 ```
 
 ## Zelf bouwen
@@ -48,7 +48,7 @@ packaging/deb/build-portable-deb.sh
 APPIMAGETOOL=/pad/naar/appimagetool \
   packaging/appimage/build-appimage.sh \
   --runtime build/deb-cache/work/runtime \
-  --output dist/DaisyLinux-0.2.0-x86_64.AppImage
+  --output dist/DaisyLinux-1.0.0-x86_64.AppImage
 ```
 
 Benodigd: `appimagetool` en een bestaande runtime met de AppDir-indeling
@@ -109,7 +109,7 @@ in de AppDir geplaatst en met `AppRun`, desktopbestand en pictogrammen verpakt.
 
 ## Geverifieerd
 
-De release-AppImage (`DaisyLinux-0.2.0-x86_64.AppImage`, circa 148 MB) is op
+De release-AppImage (`DaisyLinux-1.0.0-x86_64.AppImage`, circa 148 MB) is op
 23 december 2026 gebouwd met `build-appimage.sh --runtime` uit de draagbare runtime
 (Qt 6.8.3, FFmpeg 7.1.1, libarchive 3.8.5, gebouwd op Ubuntu 22.04) en getest op
 Ubuntu 26.04 x86_64 (KDE, Wayland-sessie):

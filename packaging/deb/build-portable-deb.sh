@@ -14,7 +14,7 @@
 #
 # Gebruik:
 #   packaging/deb/build-portable-deb.sh
-#   packaging/deb/build-portable-deb.sh --output dist/DaisyLinux-0.2.0-amd64.deb
+#   packaging/deb/build-portable-deb.sh --output dist/DaisyLinux-1.0.0-amd64.deb
 #   QT_DIR=/pad/naar/qt/6.8.3/gcc_64 packaging/deb/build-portable-deb.sh
 #
 # Zie packaging/deb/README.md voor de eenvoudigere route met een bestaande runtime.

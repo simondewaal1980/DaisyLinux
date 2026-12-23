@@ -515,7 +515,7 @@ void MainWindow::onShowShortcuts()
 
 void MainWindow::onShowAbout()
 {
-    QString version = QStringLiteral("0.2.0");
+    QString version = QStringLiteral("1.0.0");
 #ifdef DAISY_VERSION
     version = QStringLiteral(DAISY_VERSION);
 #endif

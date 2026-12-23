@@ -2,7 +2,7 @@
 
 Datum: 24 december 2026.
 
-## Stabiliteitsronde 0.2.0-4
+## Stabiliteitsronde 1.0.0
 
 - **Willekeurig stoppende boeken:** Qt's `UnderrunError` bij een kort lege
   audiobuffer werd als fatale uitgangsfout behandeld, waardoor de weergave na
@@ -28,7 +28,7 @@ als `daisyplayer`, de kernbibliotheek `daisy_core` en de GUI-bibliotheek `daisy_
 bouwen schoon met de beschikbare toolchain. Alle zes automatische testreeksen slagen
 (65 testfuncties, inclusief offscreen GUI- en echte WebEngine-tests). Daarnaast zijn een
 zelfstandige x86_64-AppImage en een Debian/Ubuntu-pakket gebouwd:
-`dist/DaisyLinux-0.2.0-x86_64.AppImage` en `dist/DaisyLinux-0.2.0-amd64.deb`. Beide
+`dist/DaisyLinux-1.0.0-x86_64.AppImage` en `dist/DaisyLinux-1.0.0-amd64.deb`. Beide
 delen dezelfde draagbare runtime (officiële Qt 6.8.3, FFmpeg 7.1.1 en libarchive 3.8.5,
 gebouwd op Ubuntu 22.04/glibc 2.35) met de app-brede donkere modus, de tijdsprong van
 30 seconden tot 5 minuten, de slaaptimer met aftelling en handmatige/automatische
@@ -131,7 +131,7 @@ Op een normale ontwikkelmachine met de in de README genoemde `-dev`-pakketten vo
   lijsten/bomen, tekstweergave en statusregel hebben toegankelijke namen; statustekst
   wordt bijgewerkt en als toegankelijkheidsgebeurtenis gemeld.
 - **AppImage:** `packaging/appimage/build-appimage.sh --runtime` bouwt
-  `dist/DaisyLinux-0.2.0-x86_64.AppImage` (148 MB) uit de draagbare runtime met Qt 6.8.3,
+  `dist/DaisyLinux-1.0.0-x86_64.AppImage` (148 MB) uit de draagbare runtime met Qt 6.8.3,
   FFmpeg 7.1.1 en libarchive 3.8.5. De AppImage bevat de themakeuze, tijdsprong,
   slaaptimer-aftelling en handmatige/automatische bladwijzers. `--version` werkt via de
   FUSE-mount en via `--appimage-extract-and-run`. In de echte Wayland-sessie gebruikt de
@@ -140,13 +140,13 @@ Op een normale ontwikkelmachine met de in de README genoemde `-dev`-pakketten vo
   (15 testfuncties) slaagde tegen dezelfde runtime in de echte Wayland-sessie, onder XCB
   en offscreen; er zijn geen onresolveerbare bibliotheekafhankelijkheden.
 - **Debian/Ubuntu-pakket:** `packaging/deb/build-portable-deb.sh` bouwt
-  `dist/DaisyLinux-0.2.0-amd64.deb` (107 MB, geïnstalleerd 376 MB) vanaf nul in een
+  `dist/DaisyLinux-1.0.0-amd64.deb` (107 MB, geïnstalleerd 376 MB) vanaf nul in een
   Ubuntu 22.04-container: FFmpeg 7.1.1 en libarchive 3.8.5 uit bron, `daisyplayer` met
   Qt 6.8.3, `ctest` 6/6 geslaagd in de container, runtime gebundeld onder
   `/usr/lib/daisylinux` en verpakt met `dpkg-deb --root-owner-group -Zxz`. Het pakket is
   met `apt-get install` geïnstalleerd in schone `debian:12-slim`, `debian:13-slim`,
   `ubuntu:22.04`, `ubuntu:24.04` en `ubuntu:26.04`-containers; alle afhankelijkheden
-  werden automatisch gevonden en `daisyplayer --version` gaf `daisyplayer 0.2.0`.
+  werden automatisch gevonden en `daisyplayer --version` gaf `daisyplayer 1.0.0`.
   In elke container slaagde de volledige `test_gui`-suite (15/15 testfuncties) tegen de
   geïnstalleerde runtime (offscreen, WebEngine-sandbox uit). Op de Ubuntu 26.04-host
   slaagde `test_gui` (15/15) tegen de uitgepakte pakketruntime in de echte Wayland-sessie

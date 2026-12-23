@@ -1,3 +1,12 @@
+daisylinux (1.0.0-1) unstable; urgency=medium
+
+  * Versie 1.0.0: alle stabiliteits- en afspeelverbeteringen uit de vorige
+    onderhoudsrelease zijn nu gebouwd en uitgegeven onder versienummer 1.0.0,
+    inclusief Debian-pakket 1.0.0-1 en AppImage DaisyLinux-1.0.0-x86_64.AppImage.
+  * De applicatie en pakketmetadata melden nu daisyplayer 1.0.0.
+
+ -- Simon de Waal <simondewaal1980@users.noreply.github.com>  Thu, 24 Dec 2026 01:00:00 +0100
+
 daisylinux (0.2.0-4) unstable; urgency=medium
 
   * Verhelp willekeurig stoppende weergave: tijdelijke audio-underruns

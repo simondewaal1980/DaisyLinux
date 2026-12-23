@@ -16,7 +16,7 @@
 #
 # Gebruik:
 #   packaging/deb/build-deb.sh
-#   packaging/deb/build-deb.sh --runtime build/deb/runtime --output dist/DaisyLinux-0.2.0-amd64.deb
+#   packaging/deb/build-deb.sh --runtime build/deb/runtime --output dist/DaisyLinux-1.0.0-amd64.deb
 #
 # Zie packaging/deb/README.md voor het bouwen van de runtime.
 

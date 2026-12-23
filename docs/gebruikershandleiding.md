@@ -7,11 +7,11 @@ optioneel zoeken naar omslagen.
 De applicatie heeft drie secties: **Bibliotheek**, **Lezer** en **Online bibliotheek**.
 Wissel met de tabbladen of met `Ctrl+1`, `Ctrl+2` en `Ctrl+3`.
 
-**Starten:** gebruik de AppImage `DaisyLinux-0.2.0-x86_64.AppImage` (`chmod +x` en
+**Starten:** gebruik de AppImage `DaisyLinux-1.0.0-x86_64.AppImage` (`chmod +x` en
 daarna dubbelklikken of uitvoeren in een terminal), of installeer op Ubuntu/Debian het
-pakket met `sudo apt install ./DaisyLinux-0.2.0-amd64.deb` en start daarna
+pakket met `sudo apt install ./DaisyLinux-1.0.0-amd64.deb` en start daarna
 `daisyplayer`. Een boek of ZIP kunt u direct meegeven:
-`./DaisyLinux-0.2.0-x86_64.AppImage /pad/naar/boek.zip` of
+`./DaisyLinux-1.0.0-x86_64.AppImage /pad/naar/boek.zip` of
 `daisyplayer /pad/naar/boek.zip`.
 
 ## 1. Boeken importeren
