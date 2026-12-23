@@ -950,8 +950,34 @@ void ReaderView::onAnchorClicked(const QUrl &url)
         if (fragment.isEmpty())
             fragment = r.fragment;
     }
-    const QString actual = findCaseInsensitiveFile(loaded_->rootPath, targetDoc);
-    if (actual.isEmpty() || !loaded_->textIndex->document(actual)) {
+    QString actual = findCaseInsensitiveFile(loaded_->rootPath, targetDoc);
+    if (!actual.isEmpty() && loaded_->textIndex && !loaded_->textIndex->document(actual)) {
+        const QFileInfo info(actual);
+        const QString suffix = info.suffix().toLower();
+        if (suffix == QLatin1String("html") || suffix == QLatin1String("xhtml") ||
+            suffix == QLatin1String("htm")) {
+            loaded_->textIndex->loadDocument(loaded_->rootPath, actual);
+        }
+    }
+    if (actual.isEmpty() || !loaded_->textIndex || !loaded_->textIndex->document(actual)) {
+        // Links in NCC text (and some XHTML documents) point directly to a SMIL
+        // phrase instead of a text document. Resolve them through the timeline
+        // just like the navigation tree does.
+        if (!actual.isEmpty() && actual.endsWith(QLatin1String(".smil"), Qt::CaseInsensitive)) {
+            const int phraseIndex = loaded_->timeline.resolveSmilTarget(actual, fragment);
+            if (phraseIndex >= 0 && phraseIndex < loaded_->timeline.phrases.size()) {
+                forceScrollNext_ = true;
+                session_->seekToPhrase(phraseIndex);
+                if (forceScrollNext_) {
+                    updateHighlight(true, true, true);
+                    forceScrollNext_ = false;
+                }
+                emit statusMessage(QStringLiteral("Interne verwijzing geopend."));
+                return;
+            }
+            emit statusMessage(QStringLiteral("Doel van de verwijzing niet gevonden."));
+            return;
+        }
         emit statusMessage(QStringLiteral("Verwijzing niet gevonden: %1").arg(targetDoc));
         return;
     }

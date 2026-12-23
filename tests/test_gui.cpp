@@ -133,6 +133,7 @@ private slots:
     void libraryImportAndAccessibility();
     void libraryViewsSortAndContinue();
     void readerOpenHighlightNavigationAndTextClick();
+    void readerNccTextLinksNavigate();
     void readerPlaybackKeyboardBookmarksAndProgress();
     void readerSleepTimerAndAutomaticBookmarks();
     void readerTimeJumpControlsAndPersistence();
@@ -400,8 +401,7 @@ void TestGui::readerOpenHighlightNavigationAndTextClick()
     QTest::mouseClick(browser->viewport(), Qt::LeftButton, Qt::NoModifier, linkRect.center());
     QTest::qWait(40);
     const QString targetText = browser->textCursor().selectedText();
-    QVERIFY2(targetText.contains(QStringLiteral("Naar hoofdstuk 2")) ||
-                 browser->toPlainText().contains(QStringLiteral("verwijzing")),
+    QVERIFY2(targetText.contains(QStringLiteral("Naar hoofdstuk 2")),
              qPrintable(targetText));
     QVERIFY(status->text().contains(QStringLiteral("Interne verwijzing"), Qt::CaseInsensitive));
 
@@ -429,6 +429,58 @@ void TestGui::readerOpenHighlightNavigationAndTextClick()
     QTest::qWait(150);
     QCOMPARE(window.readerView()->session()->position().phraseIndex, 1);
     checkInteractiveAccessibility(&window);
+}
+
+void TestGui::readerNccTextLinksNavigate()
+{
+    QTemporaryDir tmp;
+    MainWindow window(tmp.path());
+    window.resize(1200, 800);
+    window.show();
+    QTest::qWaitForWindowExposed(&window);
+    QApplication::setActiveWindow(&window);
+    QTest::qWait(30);
+
+    SyntheticBookOptions opts;
+    opts.title = QStringLiteral("NCC-linkboek");
+    opts.type = DtbType::AudioNcc;
+    const QString zip = makeFixtureZip(tmp.path(), opts, QStringLiteral("ncc-link-book"));
+    window.importPath(zip);
+    QTest::qWait(30);
+    const QString bookId = window.catalog()->allBooks().at(0).id;
+    QVERIFY(window.openBook(bookId, true, false));
+    QTest::qWait(50);
+
+    auto *browser = window.findChild<QTextBrowser *>(QStringLiteral("readerTextBrowser"));
+    QVERIFY(browser != nullptr);
+    QCOMPARE(window.readerView()->currentDocumentPath(), QStringLiteral("ncc.html"));
+    auto *status = window.findChild<QLabel *>(QStringLiteral("statusLabel"));
+    QVERIFY(status != nullptr);
+
+    // NCC links point to SMIL phrases; clicking them in the text window must
+    // navigate just like the corresponding navigation tree entries.
+    QTextCursor link = browser->document()->find(QStringLiteral("Hoofdstuk 2"));
+    QVERIFY(!link.isNull());
+    link.setPosition(link.selectionStart() + 3);
+    QVERIFY(link.charFormat().anchorHref().endsWith(QStringLiteral("smil/chapter2.smil#p3")));
+    const QRect rect = browser->cursorRect(link);
+    QVERIFY(!rect.isEmpty());
+    QTest::mouseClick(browser->viewport(), Qt::LeftButton, Qt::NoModifier, rect.center());
+    QTest::qWait(40);
+    QCOMPARE(window.readerView()->session()->position().phraseIndex, 2);
+    QVERIFY(status->text().contains(QStringLiteral("Interne verwijzing"), Qt::CaseInsensitive));
+
+    // Same-document NCC links still select their target text.
+    QTextCursor frag = browser->document()->find(QStringLiteral("met een verwijzing"));
+    QVERIFY(!frag.isNull());
+    frag.setPosition(frag.selectionStart() + 10);
+    const QRect fragRect = browser->cursorRect(frag);
+    QVERIFY(!fragRect.isEmpty());
+    QTest::mouseClick(browser->viewport(), Qt::LeftButton, Qt::NoModifier, fragRect.center());
+    QTest::qWait(40);
+    QVERIFY2(browser->textCursor().selectedText().contains(QStringLiteral("NCC-tekst vier")),
+             qPrintable(browser->textCursor().selectedText()));
+    QVERIFY(status->text().contains(QStringLiteral("Interne verwijzing"), Qt::CaseInsensitive));
 }
 
 void TestGui::readerPlaybackKeyboardBookmarksAndProgress()
