@@ -1,3 +1,14 @@
+daisylinux (0.2.0-2) unstable; urgency=medium
+
+  * Neem de dynamisch geladen NSS-modules (libsoftokn3.so, libnssckbi.so en
+    bijbehorende bestanden) mee uit de nss/-submap die Ubuntu 22.04/24.04
+    gebruikt. Zonder deze modules crashte de interne browser bij de eerste
+    HTTPS-verbinding, bijvoorbeeld na klikken op Passend Lezen.
+  * De AppImage-bundelaar en stage-runtime controleren nu dat de vereiste
+    NSS-modules aanwezig zijn en zoeken ze ook in de nss/-submap.
+
+ -- Simon de Waal <simondewaal1980@users.noreply.github.com>  Wed, 23 Dec 2026 21:55:00 +0100
+
 daisylinux (0.2.0-1) unstable; urgency=medium
 
   * Beperkt automatische bladwijzers tot maximaal 5 per boek; bij een

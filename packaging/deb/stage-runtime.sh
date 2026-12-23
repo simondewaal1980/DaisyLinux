@@ -221,20 +221,41 @@ collect_dependencies() {
 collect_dependencies
 
 # NSS laadt deze modules dynamisch (certificaatdatabase en ingebouwde CA's).
+# De indeling verschilt per distributie: Ubuntu 22.04/24.04 zet ze in een
+# nss/-submap, nieuwere versies zetten ze direct naast libnss3.so.
 if [[ -z "$NSS_DIR" ]]; then
     NSS_DIR=$(dirname -- "$(LD_LIBRARY_PATH="$QT_DIR/lib" ldd "$QT_DIR/lib/libQt6WebEngineCore.so.6" | awk '/libnss3.so =>/ {print $3; exit}')")
 fi
-[[ -d "$NSS_DIR" ]] || die "NSS-map niet gevonden."
+[[ -d "$NSS_DIR" ]] || die "NSS-map niet gevonden: $NSS_DIR"
+NSS_MODULE_DIR=""
+for candidate in "$NSS_DIR/nss" "$NSS_DIR"; do
+    if [[ -f "$candidate/libsoftokn3.so" ]]; then
+        NSS_MODULE_DIR=$candidate
+        break
+    fi
+done
+if [[ -z "$NSS_MODULE_DIR" ]] && command -v ldconfig >/dev/null 2>&1; then
+    resolved=$(ldconfig -p 2>/dev/null | awk '$1 == "libsoftokn3.so" {print $NF; exit}')
+    if [[ -n "$resolved" && -f "$resolved" ]]; then
+        NSS_MODULE_DIR=$(dirname -- "$resolved")
+    fi
+fi
+[[ -n "$NSS_MODULE_DIR" ]] ||
+    die "NSS-modules niet gevonden in $NSS_DIR/nss of $NSS_DIR (libsoftokn3.so ontbreekt)."
 for nss_file in libnssckbi.so libsoftokn3.so libsoftokn3.chk libfreebl3.so libfreebl3.chk \
     libfreeblpriv3.so libfreeblpriv3.chk libnssdbm3.so libnssdbm3.chk libssl3.so; do
-    if [[ -f "$NSS_DIR/$nss_file" && ! -e "$RUNTIME/usr/lib/$nss_file" ]]; then
+    if [[ -f "$NSS_MODULE_DIR/$nss_file" && ! -e "$RUNTIME/usr/lib/$nss_file" ]]; then
         if [[ "$nss_file" == *.so ]]; then
-            install -m 0755 "$NSS_DIR/$nss_file" "$RUNTIME/usr/lib/$nss_file"
+            install -m 0755 "$NSS_MODULE_DIR/$nss_file" "$RUNTIME/usr/lib/$nss_file"
             queue+=( "$RUNTIME/usr/lib/$nss_file" )
         else
-            install -m 0644 "$NSS_DIR/$nss_file" "$RUNTIME/usr/lib/$nss_file"
+            install -m 0644 "$NSS_MODULE_DIR/$nss_file" "$RUNTIME/usr/lib/$nss_file"
         fi
     fi
+done
+for nss_required in libsoftokn3.so libnssckbi.so; do
+    [[ -f "$RUNTIME/usr/lib/$nss_required" ]] ||
+        die "Vereiste NSS-module ontbreekt in de runtime: $nss_required"
 done
 
 # OpenSSL wordt door de TLS-plugin dynamisch geladen.

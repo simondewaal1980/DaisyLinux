@@ -121,7 +121,7 @@ Op een normale ontwikkelmachine met de in de README genoemde `-dev`-pakketten vo
   (15 testfuncties) slaagde tegen dezelfde runtime in de echte Wayland-sessie, onder XCB
   en offscreen; er zijn geen onresolveerbare bibliotheekafhankelijkheden.
 - **Debian/Ubuntu-pakket:** `packaging/deb/build-portable-deb.sh` bouwt
-  `dist/DaisyLinux-0.2.0-amd64.deb` (106 MB, geïnstalleerd 374 MB) vanaf nul in een
+  `dist/DaisyLinux-0.2.0-amd64.deb` (107 MB, geïnstalleerd 376 MB) vanaf nul in een
   Ubuntu 22.04-container: FFmpeg 7.1.1 en libarchive 3.8.5 uit bron, `daisyplayer` met
   Qt 6.8.3, `ctest` 6/6 geslaagd in de container, runtime gebundeld onder
   `/usr/lib/daisylinux` en verpakt met `dpkg-deb --root-owner-group -Zxz`. Het pakket is
@@ -135,6 +135,10 @@ Op een normale ontwikkelmachine met de in de README genoemde `-dev`-pakketten vo
   pictogrammen, documentatie, relatieve symlink `/usr/bin/daisyplayer` en `ldd`-
   afhankelijkheden zijn gecontroleerd; van buiten de bundel worden alleen glibc,
   `libstdc++`/`libgcc_s`, de GPU-stack en de Wayland-bibliotheken gebruikt.
+  De NSS-modules uit de `nss/`-submap (Ubuntu 22.04/24.04) worden meegebundeld en
+  gecontroleerd; een HTTPS-test naar `https://www.passendlezen.nl/` initieert NSS,
+  volgt de doorverwijzing naar `https://nieuw.passendlezen.nl/` en rondt af met
+  status 0 (voorheen stopte Chromium hier met een NSS-bibliotheekfout).
 - **Qt 6.8.3-compatibiliteit:** de build met officiële Qt 6.8.3 (voor de draagbare runtime)
   liet twee punten zien die daarna zijn opgelost: `QAudioSink::setBufferFrameCount`
   bestaat pas sinds Qt 6.10 en is met een `QT_VERSION`-guard vervangen door

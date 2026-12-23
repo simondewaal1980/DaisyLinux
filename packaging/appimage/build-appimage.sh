@@ -405,17 +405,38 @@ collect_dependencies() {
 collect_dependencies
 
 # NSS laadt deze modules dynamisch (certificaatdatabase en ingebouwde CA's).
+# De indeling verschilt per distributie: oudere Ubuntu-releases zetten ze in
+# een nss/-submap, nieuwere zetten ze direct naast libnss3.so.
 if [[ -n "$NSS_DIR" ]]; then
+    NSS_MODULE_DIR=""
+    for candidate in "$NSS_DIR/nss" "$NSS_DIR"; do
+        if [[ -f "$candidate/libsoftokn3.so" ]]; then
+            NSS_MODULE_DIR=$candidate
+            break
+        fi
+    done
+    if [[ -z "$NSS_MODULE_DIR" ]] && command -v ldconfig >/dev/null 2>&1; then
+        resolved=$(ldconfig -p 2>/dev/null | awk '$1 == "libsoftokn3.so" {print $NF; exit}')
+        if [[ -n "$resolved" && -f "$resolved" ]]; then
+            NSS_MODULE_DIR=$(dirname -- "$resolved")
+        fi
+    fi
+    [[ -n "$NSS_MODULE_DIR" ]] ||
+        die "NSS-modules niet gevonden in $NSS_DIR/nss of $NSS_DIR (libsoftokn3.so ontbreekt)."
     for nss_file in libnssckbi.so libsoftokn3.so libsoftokn3.chk libfreebl3.so libfreebl3.chk \
         libfreeblpriv3.so libfreeblpriv3.chk libnssdbm3.so libnssdbm3.chk libssl3.so; do
-        if [[ -f "$NSS_DIR/$nss_file" && ! -e "$APP_LIB/$nss_file" ]]; then
+        if [[ -f "$NSS_MODULE_DIR/$nss_file" && ! -e "$APP_LIB/$nss_file" ]]; then
             if [[ "$nss_file" == *.so ]]; then
-                install -m 0755 "$NSS_DIR/$nss_file" "$APP_LIB/$nss_file"
+                install -m 0755 "$NSS_MODULE_DIR/$nss_file" "$APP_LIB/$nss_file"
                 queue+=("$APP_LIB/$nss_file")
             else
-                install -m 0644 "$NSS_DIR/$nss_file" "$APP_LIB/$nss_file"
+                install -m 0644 "$NSS_MODULE_DIR/$nss_file" "$APP_LIB/$nss_file"
             fi
         fi
+    done
+    for nss_required in libsoftokn3.so libnssckbi.so; do
+        [[ -f "$APP_LIB/$nss_required" ]] ||
+            die "Vereiste NSS-module ontbreekt in de AppDir: $nss_required"
     done
     collect_dependencies
 fi
