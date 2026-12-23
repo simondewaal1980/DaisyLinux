@@ -15,7 +15,7 @@ struct PreparedTextDocument {
     QString relPath;
     QString rawHtml;
     QString sanitizedHtml;
-    QString markedHtml;                 ///< Sanitized HTML with internal position markers
+    QString markedHtml;                 ///< Sanitized HTML with internal position markers for indexing only
     QStringList ids;
     QHash<QString, TextRange> ranges;   ///< Element ID -> range in rendered QTextDocument
 };
@@ -45,7 +45,7 @@ public:
     static QString makeEndMarker(int idx);
     static QString stripMarkers(const QString &text);
 
-    /// Render a prepared document into an existing QTextDocument.
+    /// Render a prepared document into an existing QTextDocument without internal markers.
     static void renderDocument(const PreparedTextDocument &prep, QTextDocument *doc,
                                const QUrl &baseUrl = QUrl(),
                                const QString &defaultStyleSheet = QString());

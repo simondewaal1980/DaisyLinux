@@ -30,12 +30,70 @@ QString TextIndex::makeEndMarker(int idx)
     return QString(QChar(0x2063)) + QStringLiteral("DLM%1E").arg(idx) + QString(QChar(0x2063));
 }
 
-QString TextIndex::stripMarkers(const QString &text)
+static const QRegularExpression &markerRegex()
 {
     static const QRegularExpression re(QStringLiteral("\\x{2063}DLM\\d+[SE]\\x{2063}"));
+    return re;
+}
+
+QString TextIndex::stripMarkers(const QString &text)
+{
     QString out = text;
-    out.remove(re);
+    out.remove(markerRegex());
     return out;
+}
+
+struct MarkerSpan {
+    int start = 0;
+    int length = 0;
+};
+
+// Locate all internal position markers in document coordinates.
+static QVector<MarkerSpan> findMarkerSpans(QTextDocument &doc)
+{
+    QVector<MarkerSpan> spans;
+    int from = 0;
+    while (true) {
+        const QTextCursor c = doc.find(markerRegex(), from);
+        if (c.isNull() || !c.hasSelection())
+            break;
+        const int start = c.selectionStart();
+        const int end = c.selectionEnd();
+        spans.append({start, end - start});
+        from = end;
+    }
+    return spans;
+}
+
+// Remove markers from a rendered document. Positions in the clean document are
+// shifted by the lengths of the removed markers that precede them.
+static int cleanPosition(int position, const QVector<MarkerSpan> &spans)
+{
+    int removed = 0;
+    for (const MarkerSpan &span : spans) {
+        if (span.start + span.length <= position) {
+            removed += span.length;
+        } else if (span.start < position) {
+            removed += position - span.start;
+            break;
+        } else {
+            break;
+        }
+    }
+    return qMax(0, position - removed);
+}
+
+static void removeMarkerSpans(QTextDocument &doc, const QVector<MarkerSpan> &spans)
+{
+    QTextCursor cursor(&doc);
+    cursor.beginEditBlock();
+    for (int i = spans.size() - 1; i >= 0; --i) {
+        const MarkerSpan &span = spans.at(i);
+        cursor.setPosition(span.start);
+        cursor.setPosition(span.start + span.length, QTextCursor::KeepAnchor);
+        cursor.removeSelectedText();
+    }
+    cursor.endEditBlock();
 }
 
 struct MarkerInsertion {
@@ -168,6 +226,7 @@ bool TextIndex::addDocument(const QString &bookRoot, const QString &relPath, con
 
     QTextDocument doc;
     doc.setHtml(prep.markedHtml);
+    const QVector<MarkerSpan> markerSpans = findMarkerSpans(doc);
 
     for (int i = 0; i < prep.ids.size(); ++i) {
         const QString &id = prep.ids.at(i);
@@ -201,8 +260,10 @@ bool TextIndex::addDocument(const QString &bookRoot, const QString &relPath, con
             end = start;
         TextRange range;
         range.document = relPath;
-        range.start = start;
-        range.end = end;
+        range.start = cleanPosition(start, markerSpans);
+        range.end = cleanPosition(end, markerSpans);
+        if (range.end < range.start)
+            range.end = range.start;
         prep.ranges.insert(id, range);
     }
 
@@ -297,6 +358,7 @@ void TextIndex::renderDocument(const PreparedTextDocument &prep, QTextDocument *
         doc->setDefaultStyleSheet(defaultStyleSheet);
     doc->setBaseUrl(baseUrl);
     doc->setHtml(prep.markedHtml);
+    removeMarkerSpans(*doc, findMarkerSpans(*doc));
 }
 
 } // namespace daisy

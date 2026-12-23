@@ -669,6 +669,8 @@ void TestDaisyCore::textIndexSanitizeAndRanges()
 
     QTextDocument doc;
     TextIndex::renderDocument(*prep, &doc, QUrl::fromLocalFile(tmp.path() + QLatin1Char('/')));
+    QVERIFY2(!doc.toPlainText().contains(QStringLiteral("DLM")), qPrintable(doc.toPlainText()));
+    QVERIFY(!doc.toPlainText().contains(QChar(0x2063)));
     auto textFor = [&](const QString &id) {
         const TextRange r = prep->ranges.value(id);
         QTextCursor c(&doc);

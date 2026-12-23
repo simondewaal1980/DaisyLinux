@@ -305,6 +305,9 @@ void TestGui::readerOpenHighlightNavigationAndTextClick()
     QVERIFY(!browser->toPlainText().isEmpty());
     QVERIFY(browser->toPlainText().contains(QStringLiteral("Hoofdstuk 1")));
     QVERIFY(!browser->toPlainText().contains(QStringLiteral("alert(")));
+    QVERIFY2(!browser->toPlainText().contains(QStringLiteral("DLM")),
+             qPrintable(browser->toPlainText().left(200)));
+    QVERIFY(!browser->toPlainText().contains(QChar(0x2063)));
     auto *navTree = window.findChild<NavigationTree *>(QStringLiteral("navigationTree"));
     QVERIFY(navTree != nullptr);
     QCOMPARE(navTree->topLevelItemCount(), 2);
@@ -390,6 +393,8 @@ void TestGui::readerOpenHighlightNavigationAndTextClick()
     // Internal link to the footnote navigates inside the book (same document) and selects the target.
     QTextCursor linkCursor = browser->document()->find(QStringLiteral("een verwijzing"));
     QVERIFY(!linkCursor.isNull());
+    // Click on a character inside the link, not on the boundary after it.
+    linkCursor.setPosition(linkCursor.selectionStart() + 5);
     const QRect linkRect = browser->cursorRect(linkCursor);
     QVERIFY(!linkRect.isEmpty());
     QTest::mouseClick(browser->viewport(), Qt::LeftButton, Qt::NoModifier, linkRect.center());
