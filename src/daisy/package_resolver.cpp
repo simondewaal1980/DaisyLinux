@@ -121,9 +121,10 @@ PackageAnalysis analyzePackageDirectory(const QString &dir)
         a.error = QStringLiteral("de opgegeven map bestaat niet");
         return a;
     }
-    a.kind = sniffPackageKind(dir);
 
     // A root-level ncc.html always wins (even when nested folders also exist).
+    // Check it before sniffing the package kind so normal books avoid a full
+    // recursive directory scan during import.
     const QString rootNcc = findCaseInsensitiveFile(dir, QStringLiteral("ncc.html"));
     if (!rootNcc.isEmpty() && rootNcc.compare(QLatin1String("ncc.html"), Qt::CaseInsensitive) == 0) {
         a.ok = true;
@@ -133,6 +134,7 @@ PackageAnalysis analyzePackageDirectory(const QString &dir)
         return a;
     }
 
+    a.kind = sniffPackageKind(dir);
     const QStringList roots = findBookRoots(dir);
     if (roots.isEmpty()) {
         if (a.kind == PackageKind::Epub) {

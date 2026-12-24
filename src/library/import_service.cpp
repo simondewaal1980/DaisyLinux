@@ -38,6 +38,8 @@ static bool copyTreeRegular(const QString &srcDir, const QString &destDir, QStri
             *error = QStringLiteral("kan doelmap niet aanmaken: %1").arg(destDir);
         return false;
     }
+    QSet<QString> createdDirs;
+    createdDirs.insert(QDir::cleanPath(destDir));
     QDirIterator it(srcDir, QDir::AllEntries | QDir::NoDotAndDotDot | QDir::Hidden | QDir::System,
                     QDirIterator::Subdirectories);
     while (it.hasNext()) {
@@ -51,13 +53,26 @@ static bool copyTreeRegular(const QString &srcDir, const QString &destDir, QStri
             return false;
         }
         if (fi.isDir()) {
-            if (!QDir().mkpath(dst)) {
-                if (error)
-                    *error = QStringLiteral("kan map niet aanmaken: %1").arg(dst);
-                return false;
+            if (!createdDirs.contains(dst)) {
+                if (!QDir().mkpath(dst)) {
+                    if (error)
+                        *error = QStringLiteral("kan map niet aanmaken: %1").arg(dst);
+                    return false;
+                }
+                createdDirs.insert(dst);
             }
         } else if (fi.isFile()) {
-            if (!QDir().mkpath(QFileInfo(dst).absolutePath()) || !QFile::copy(fi.absoluteFilePath(), dst)) {
+            const int slash = dst.lastIndexOf(QLatin1Char('/'));
+            const QString parent = slash > 0 ? dst.left(slash) : destDir;
+            if (!createdDirs.contains(parent)) {
+                if (!QDir().mkpath(parent)) {
+                    if (error)
+                        *error = QStringLiteral("kan map niet aanmaken: %1").arg(parent);
+                    return false;
+                }
+                createdDirs.insert(parent);
+            }
+            if (!QFile::copy(fi.absoluteFilePath(), dst)) {
                 if (error)
                     *error = QStringLiteral("kan bestand niet kopiëren: %1").arg(rel);
                 return false;

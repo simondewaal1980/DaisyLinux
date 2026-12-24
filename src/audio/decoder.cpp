@@ -142,17 +142,138 @@ bool FfmpegDecoder::isAtempoAvailable()
     return avfilter_get_by_name("atempo") != nullptr;
 }
 
+static QString unsupportedFormatDiagnostic(const QByteArray &head)
+{
+    const QByteArray lower = head.left(8192).toLower();
+    if (lower.contains("sigtuna") || lower.contains("adpcm2")) {
+        return QStringLiteral("Sigtuna-ADPCM2 wordt niet ondersteund; deze clip wordt overgeslagen.");
+    }
+    return QString();
+}
+
 QString FfmpegDecoder::detectUnsupportedFormat(const QString &filePath)
 {
     QFile f(filePath);
     if (!f.open(QIODevice::ReadOnly))
         return QString();
-    const QByteArray head = f.read(8192);
-    const QByteArray lower = head.toLower();
-    if (lower.contains("sigtuna") || lower.contains("adpcm2")) {
-        return QStringLiteral("Sigtuna-ADPCM2 wordt niet ondersteund; deze clip wordt overgeslagen.");
+    return unsupportedFormatDiagnostic(f.read(8192));
+}
+
+static quint16 readLe16(const QByteArray &data, int offset)
+{
+    const auto *d = reinterpret_cast<const unsigned char *>(data.constData());
+    return static_cast<quint16>(d[offset] | (d[offset + 1] << 8));
+}
+
+static quint32 readLe32(const QByteArray &data, int offset)
+{
+    const auto *d = reinterpret_cast<const unsigned char *>(data.constData());
+    return static_cast<quint32>(d[offset] | (d[offset + 1] << 8) |
+                                (d[offset + 2] << 16) | (d[offset + 3] << 24));
+}
+
+// Returns true when a WAV header is complete enough in head and uses a codec
+// that FFmpeg always decodes (PCM, IEEE float, MS/IMA ADPCM or MPEG audio).
+static bool isSupportedWavHeader(const QByteArray &head, qint64 fileSize)
+{
+    if (head.size() < 12 || std::memcmp(head.constData(), "RIFF", 4) != 0 ||
+        std::memcmp(head.constData() + 8, "WAVE", 4) != 0) {
+        return false;
     }
-    return QString();
+    bool haveFmt = false;
+    quint16 formatTag = 0;
+    qint64 pos = 12;
+    while (pos + 8 <= fileSize && pos + 8 <= head.size()) {
+        const QByteArray chunkId = head.mid(static_cast<int>(pos), 4);
+        const quint32 chunkSize = readLe32(head, static_cast<int>(pos) + 4);
+        if (chunkId == "fmt ") {
+            if (chunkSize < 16 || pos + 8 + 16 > head.size())
+                return false;
+            formatTag = readLe16(head, static_cast<int>(pos) + 8);
+            const quint16 channels = readLe16(head, static_cast<int>(pos) + 10);
+            const quint32 sampleRate = readLe32(head, static_cast<int>(pos) + 12);
+            const quint16 blockAlign = readLe16(head, static_cast<int>(pos) + 20);
+            if (channels == 0 || sampleRate == 0 || blockAlign == 0)
+                return false;
+            haveFmt = true;
+        } else if (chunkId == "data") {
+            if (!haveFmt || chunkSize == 0)
+                return false;
+            switch (formatTag) {
+            case 0x0001: // PCM
+            case 0x0003: // IEEE float
+            case 0x0002: // MS ADPCM
+            case 0x0011: // IMA ADPCM
+            case 0x0050: // MPEG Layer I/II
+            case 0x0055: // MP3
+                return true;
+            default:
+                return false; // Let FFmpeg identify/validate exotic codecs.
+            }
+        }
+        const qint64 next = pos + 8 + static_cast<qint64>(chunkSize) + (chunkSize & 1u);
+        if (next <= pos || next > fileSize)
+            return false;
+        pos = next;
+        if (pos + 8 > head.size())
+            return false;
+    }
+    return false;
+}
+
+static bool isMpegAudioHeader(const unsigned char *p)
+{
+    if (p[0] != 0xFF || (p[1] & 0xE0) != 0xE0)
+        return false;
+    const unsigned version = (p[1] >> 3) & 0x03; // 0=2.5, 1=reserved, 2=2, 3=1
+    const unsigned layer = (p[1] >> 1) & 0x03;   // 0=reserved, 1=III, 2=II, 3=I
+    const unsigned bitrate = (p[2] >> 4) & 0x0F;
+    const unsigned sampleRate = (p[2] >> 2) & 0x03;
+    if (version == 1 || layer == 0 || bitrate == 0 || bitrate == 15 || sampleRate == 3)
+        return false;
+    AVCodecID codecId = AV_CODEC_ID_MP3;
+    if (layer == 3)
+        codecId = AV_CODEC_ID_MP1;
+    else if (layer == 2)
+        codecId = AV_CODEC_ID_MP2;
+    return avcodec_find_decoder(codecId) != nullptr;
+}
+
+static bool isSupportedMpegAudio(QFile &file, const QByteArray &initialHead)
+{
+    const auto *bytes = reinterpret_cast<const unsigned char *>(initialHead.constData());
+    const qint64 fileSize = file.size();
+    if (initialHead.size() >= 10 && initialHead.startsWith("ID3")) {
+        if (bytes[3] == 0xFF || bytes[4] == 0xFF)
+            return false;
+        const quint32 tagSize = (static_cast<quint32>(bytes[6]) << 21) |
+                                (static_cast<quint32>(bytes[7]) << 14) |
+                                (static_cast<quint32>(bytes[8]) << 7) |
+                                static_cast<quint32>(bytes[9]);
+        const qint64 frameStart = 10 + static_cast<qint64>(tagSize) +
+                                  ((bytes[5] & 0x10) ? 10 : 0);
+        if (frameStart < 10 || frameStart >= fileSize)
+            return false;
+        QByteArray frames;
+        if (frameStart < initialHead.size()) {
+            frames = initialHead.mid(static_cast<int>(frameStart), 8192);
+        } else {
+            if (!file.seek(frameStart))
+                return false;
+            frames = file.read(8192);
+        }
+        const auto *f = reinterpret_cast<const unsigned char *>(frames.constData());
+        for (int i = 0; i + 4 <= frames.size(); ++i) {
+            if (isMpegAudioHeader(f + i) && fileSize - (frameStart + i) >= 24)
+                return true;
+        }
+        return false;
+    }
+    for (int i = 0; i + 4 <= initialHead.size(); ++i) {
+        if (isMpegAudioHeader(bytes + i) && fileSize - i >= 24)
+            return true;
+    }
+    return false;
 }
 
 static bool filterCreate(AVFilterGraph *graph, AVFilterContext **ctx, const AVFilter *filter,
@@ -652,11 +773,26 @@ int FfmpegDecoder::readFrames(qint16 *out, int maxFrames)
 
 bool FfmpegDecoder::checkPlayable(const QString &filePath, QString *error)
 {
-    const QString unsupported = detectUnsupportedFormat(filePath);
-    if (!unsupported.isEmpty()) {
-        if (error)
-            *error = unsupported;
-        return false;
+    {
+        QFile probe(filePath);
+        if (probe.open(QIODevice::ReadOnly)) {
+            const QByteArray head = probe.read(8192);
+            const QString unsupported = unsupportedFormatDiagnostic(head);
+            if (!unsupported.isEmpty()) {
+                if (error)
+                    *error = unsupported;
+                return false;
+            }
+            // Fast header validation for the common DAISY formats. This avoids
+            // spawning a full FFmpeg format probe for every audio clip on import.
+            const qint64 size = probe.size();
+            const bool looksWav = head.size() >= 12 &&
+                                  std::memcmp(head.constData(), "RIFF", 4) == 0 &&
+                                  std::memcmp(head.constData() + 8, "WAVE", 4) == 0;
+            if (looksWav ? isSupportedWavHeader(head, size)
+                         : isSupportedMpegAudio(probe, head))
+                return true;
+        }
     }
     AVFormatContext *fmt = nullptr;
     int ret = avformat_open_input(&fmt, QFile::encodeName(filePath).constData(), nullptr, nullptr);

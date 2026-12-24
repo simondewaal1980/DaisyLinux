@@ -106,6 +106,9 @@ ExtractResult ArchiveExtractor::extractZip(const QString &zipPath, const QString
     }
 
     QSet<QString> seenPaths; // lower-case normalized paths
+    QSet<QString> createdDirs;
+    QByteArray buffer;
+    buffer.resize(64 * 1024);
     int entryCount = 0;
     qint64 totalBytes = 0;
     bool failed = false;
@@ -179,9 +182,12 @@ ExtractResult ArchiveExtractor::extractZip(const QString &zipPath, const QString
         }
 
         if (isDir) {
-            if (!QDir().mkpath(cleanAbs)) {
-                fail(QStringLiteral("map kon niet worden aangemaakt: %1").arg(dedupePath));
-                break;
+            if (!createdDirs.contains(cleanAbs)) {
+                if (!QDir().mkpath(cleanAbs)) {
+                    fail(QStringLiteral("map kon niet worden aangemaakt: %1").arg(dedupePath));
+                    break;
+                }
+                createdDirs.insert(cleanAbs);
             }
             continue;
         }
@@ -200,10 +206,14 @@ ExtractResult ArchiveExtractor::extractZip(const QString &zipPath, const QString
             break;
         }
 
-        const QString parentDir = QFileInfo(cleanAbs).absolutePath();
-        if (!QDir().mkpath(parentDir)) {
-            fail(QStringLiteral("map kon niet worden aangemaakt: %1").arg(parentDir));
-            break;
+        const int slash = cleanAbs.lastIndexOf(QLatin1Char('/'));
+        const QString parentDir = slash > 0 ? cleanAbs.left(slash) : destDir;
+        if (!createdDirs.contains(parentDir)) {
+            if (!QDir().mkpath(parentDir)) {
+                fail(QStringLiteral("map kon niet worden aangemaakt: %1").arg(parentDir));
+                break;
+            }
+            createdDirs.insert(parentDir);
         }
 
         QFile out(cleanAbs);
@@ -212,8 +222,6 @@ ExtractResult ArchiveExtractor::extractZip(const QString &zipPath, const QString
             break;
         }
 
-        QByteArray buffer;
-        buffer.resize(64 * 1024);
         qint64 entryBytes = 0;
         bool entryWriteError = false;
         while (true) {

@@ -488,6 +488,41 @@ std::optional<CoverCandidate> CoverManager::detectTitleDocumentCover(const Loade
     return std::nullopt;
 }
 
+static bool containsAsciiIgnoreCase(const QByteArray &data, const char *lowerNeedle)
+{
+    const int needleLen = static_cast<int>(qstrlen(lowerNeedle));
+    if (needleLen == 0 || data.size() < needleLen)
+        return false;
+    const char *hay = data.constData();
+    const int hayLen = data.size();
+    for (int i = 0; i <= hayLen - needleLen; ++i) {
+        int j = 0;
+        for (; j < needleLen; ++j) {
+            char c = hay[i + j];
+            if (c >= 'A' && c <= 'Z')
+                c = static_cast<char>(c + ('a' - 'A'));
+            if (c != lowerNeedle[j])
+                break;
+        }
+        if (j == needleLen)
+            return true;
+    }
+    return false;
+}
+
+static bool hasEmbeddedAudioCoverMarker(const QByteArray &head)
+{
+    if (containsAsciiIgnoreCase(head, "apic") || containsAsciiIgnoreCase(head, "pict") ||
+        containsAsciiIgnoreCase(head, "covr"))
+        return true;
+    // ID3v2.2 uses a three-character "PIC" frame instead of "APIC".
+    if (head.size() >= 16 && head.startsWith("ID3") &&
+        (static_cast<unsigned char>(head.at(3)) & 0xFF) == 2 &&
+        containsAsciiIgnoreCase(head.mid(10), "pic"))
+        return true;
+    return false;
+}
+
 std::optional<CoverCandidate> CoverManager::detectEmbeddedAudioCover(const LoadedBook &loaded) const
 {
     QSet<QString> checked;
@@ -505,9 +540,8 @@ std::optional<CoverCandidate> CoverManager::detectEmbeddedAudioCover(const Loade
                 QFile audioFile(abs);
                 if (!audioFile.open(QIODevice::ReadOnly))
                     continue;
-                const QByteArray head = audioFile.read(64 * 1024).toLower();
-                if (!head.contains("id3") && !head.contains("apic") &&
-                    !head.contains("pict") && !head.contains("covr"))
+                const QByteArray head = audioFile.read(64 * 1024);
+                if (!hasEmbeddedAudioCoverMarker(head))
                     continue;
             }
             AVFormatContext *fmt = nullptr;

@@ -98,6 +98,7 @@ StagingResult PackageStager::stageDirectory(const QString &sourceDir, const QStr
 
     QDir srcRoot(sourceDir);
     const QString destCanonical = QFileInfo(res.stagingDir).canonicalFilePath();
+    QSet<QString> createdDirs;
     QDirIterator it(sourceDir, QDir::AllEntries | QDir::NoDotAndDotDot | QDir::Hidden | QDir::System,
                     QDirIterator::Subdirectories);
     int entries = 0;
@@ -130,9 +131,14 @@ StagingResult PackageStager::stageDirectory(const QString &sourceDir, const QStr
             res.error = QStringLiteral("onveilig pad in bronmap: %1").arg(rel);
             return failStaging(res, stagingParent);
         }
-        if (!QDir().mkpath(QFileInfo(destPath).absolutePath())) {
-            res.error = QStringLiteral("kan map niet aanmaken in staging");
-            return failStaging(res, stagingParent);
+        const int slash = destPath.lastIndexOf(QLatin1Char('/'));
+        const QString parentDir = slash > 0 ? destPath.left(slash) : res.stagingDir;
+        if (!createdDirs.contains(parentDir)) {
+            if (!QDir().mkpath(parentDir)) {
+                res.error = QStringLiteral("kan map niet aanmaken in staging");
+                return failStaging(res, stagingParent);
+            }
+            createdDirs.insert(parentDir);
         }
         if (!QFile::copy(fi.absoluteFilePath(), destPath)) {
             res.error = QStringLiteral("kan bestand niet kopiëren: %1").arg(rel);

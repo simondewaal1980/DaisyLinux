@@ -20,6 +20,19 @@ Datum: 24 december 2026.
   kwadratische/hele-bestandsscans bij grote boeken. Alle tests slagen ook
   onder AddressSanitizer/UBSan (Qt WebEngine's eigen new/delete-melding
   uitgezonderd) en de echte `QAudioSink`-keten is met Qt 6.8.3 gecontroleerd.
+- **Sneller ZIP's en grote boeken laden:** bij import worden WAV-, MP2- en
+  MP3-bestanden via een snelle headercontrole gevalideerd; FFmpeg wordt alleen
+  nog gebruikt voor onbekende of afwijkende bestanden en voor de
+  Sigtuna-ADPCM2-diagnostiek. De ingesloten-omslagdetectie opent geen
+  ID3-bestanden meer zonder echte afbeeldingsmarkering (APIC/PIC/PICT/COVR).
+  ZIP-uitpakken hergebruikt buffers en mapcontroles, de pakketanalyse slaat
+  een volledige boomscan over wanneer `ncc.html` in de hoofdmap staat, en
+  NCC/SMIL-URI's worden per documentpad gecachet in plaats van per fragment.
+  Op de ontwikkelmachine ging het importeren van een synthetisch DAISY-ZIP
+  met 4.000 unieke audiobestanden van 3,8 s naar 1,0 s, het echte ZIP-bestand
+  van circa 642 MB van 1,2 s naar 0,7 s en het openen van een boek met 8.000
+  passages van 217 ms naar 146 ms. De stabiliteitsverbeteringen uit de vorige
+  ronde blijven ongewijzigd aanwezig.
 
 ## Samenvatting
 
@@ -202,7 +215,10 @@ Op een normale ontwikkelmachine met de in de README genoemde `-dev`-pakketten vo
 - **Flatpak-build:** manifest en instructies zijn aanwezig, maar niet gebouwd omdat de
   Flatpak-runtime/remote niet beschikbaar/gecontroleerd is.
 - **Prestaties bij zeer grote boeken:** er zijn limieten en efficiënte paden
-  (gesampelde hash, tekstindex), maar geen grootschalige benchmark uitgevoerd.
+  (gesampelde hash, tekstindex, snelle audioheadervalidatie en URI-caches);
+  gemeten op synthetische boeken met 4.000–8.000 passages en een echt
+  ZIP-bestand van circa 642 MB. Een algemene benchmark over allerlei
+  opslagmedia en zeer grote producties is niet uitgevoerd.
 
 ## Afwijkingen en gemaakte keuzes
 

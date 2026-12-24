@@ -386,6 +386,7 @@ void TestAudio::decoderMp2Mp3()
     for (const QString &path : {mp3, mp2}) {
         double dur = 0;
         QString codec;
+        QVERIFY(FfmpegDecoder::checkPlayable(path));
         QVERIFY2(FfmpegDecoder::probe(path, &dur, &codec), qPrintable(path));
         QVERIFY2(std::abs(dur - 1.0) < 0.15, qPrintable(QStringLiteral("%1: %2").arg(path).arg(dur)));
         FfmpegDecoder dec;
@@ -439,17 +440,26 @@ void TestAudio::decoderUnsupportedAndInvalid()
     QVERIFY(FfmpegDecoder::detectUnsupportedFormat(sigtuna).contains(QStringLiteral("Sigtuna")));
     FfmpegDecoder dec;
     QString err;
+    QVERIFY(!FfmpegDecoder::checkPlayable(sigtuna, &err));
+    QVERIFY(err.contains(QStringLiteral("Sigtuna")) || err.contains(QStringLiteral("ADPCM2")));
+    err.clear();
     QVERIFY(!dec.open(sigtuna, 0, std::nullopt, 1.0, &err));
     QVERIFY(err.contains(QStringLiteral("Sigtuna")) || err.contains(QStringLiteral("ADPCM2")));
 
     const QString garbage = tmp.filePath(QStringLiteral("garbage.mp3"));
     writeFile(garbage, QByteArray("not audio at all"));
+    QVERIFY(!FfmpegDecoder::checkPlayable(garbage));
     QVERIFY(!dec.open(garbage, 0, std::nullopt, 1.0, &err));
     QVERIFY(!err.isEmpty());
+
+    const QString id3Only = tmp.filePath(QStringLiteral("id3only.mp3"));
+    writeFile(id3Only, QByteArray("ID3\x03\x00\x00\x00\x00\x00\x00not audio", 19));
+    QVERIFY(!FfmpegDecoder::checkPlayable(id3Only));
 
     QTemporaryDir tmp2;
     const QString wav = tmp2.filePath(QStringLiteral("tone.wav"));
     writeFile(wav, makePcmWav(0.2));
+    QVERIFY(FfmpegDecoder::checkPlayable(wav));
     QVERIFY(!dec.open(wav, 0.0, 0.2, 10.0, &err)); // speed out of range
     QVERIFY(!dec.open(wav, 0.0, 0.2, std::numeric_limits<double>::quiet_NaN(), &err));
     QVERIFY(!dec.open(wav, 1e30, 1e30 + 1.0, 1.0, &err));

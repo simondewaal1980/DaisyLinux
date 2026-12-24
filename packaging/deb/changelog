@@ -4,6 +4,11 @@ daisylinux (1.0.0-1) unstable; urgency=medium
     onderhoudsrelease zijn nu gebouwd en uitgegeven onder versienummer 1.0.0,
     inclusief Debian-pakket 1.0.0-1 en AppImage DaisyLinux-1.0.0-x86_64.AppImage.
   * De applicatie en pakketmetadata melden nu daisyplayer 1.0.0.
+  * Maak het inladen van ZIP-bestanden en grote boeken sneller zonder de
+    stabiliteitsverbeteringen te wijzigen: snelle headervalidatie voor
+    WAV/MP2/MP3 bij import, geen overbodige FFmpeg-openingen voor
+    ID3-bestanden zonder ingesloten omslag, hergebruik van buffers en
+    mapcontroles bij uitpakken en URI-caching voor NCC/SMIL-verwijzingen.
 
  -- Simon de Waal <simondewaal1980@users.noreply.github.com>  Thu, 24 Dec 2026 01:00:00 +0100
 

@@ -6,6 +6,7 @@
 #include "daisy/uri.h"
 
 #include <QFile>
+#include <QHash>
 #include <QRegularExpression>
 #include <QSet>
 
@@ -142,6 +143,25 @@ NccData parseNcc(const QString &html, const QString &bookRoot, const QString &nc
         QStringList classes;
     } page;
 
+    // Navigation entries commonly repeat the same target document with different
+    // fragments. Resolve each document path only once.
+    QHash<QString, UriResolution> uriCache;
+    auto resolveHref = [&](const QString &href) -> UriResolution {
+        const SplitHref split = splitHref(href);
+        if (split.path.isEmpty())
+            return resolveBookUri(bookRoot, nccRelPath, href, false);
+        const auto it = uriCache.constFind(split.path);
+        UriResolution r;
+        if (it != uriCache.constEnd()) {
+            r = it.value();
+        } else {
+            r = resolveBookUri(bookRoot, nccRelPath, split.path, false);
+            uriCache.insert(split.path, r);
+        }
+        r.fragment = percentDecode(split.fragment);
+        return r;
+    };
+
     auto finalizeHeading = [&]() {
         if (!heading.active)
             return;
@@ -165,7 +185,7 @@ NccData parseNcc(const QString &html, const QString &bookRoot, const QString &nc
                                              .arg(node.label, volumeLabel),
                                          nccRelPath, -1});
             }
-            const UriResolution r = resolveBookUri(bookRoot, nccRelPath, heading.anchorHref, false);
+            const UriResolution r = resolveHref(heading.anchorHref);
             if (r.external || r.escapedRoot) {
                 node.local = false;
                 if (node.volumeLabel.isEmpty())
@@ -204,7 +224,7 @@ NccData parseNcc(const QString &html, const QString &bookRoot, const QString &nc
                 node.volumeLabel = volumeLabel;
                 data.nonLocalVolumes << volumeLabel;
             }
-            const UriResolution r = resolveBookUri(bookRoot, nccRelPath, href, false);
+            const UriResolution r = resolveHref(href);
             if (r.external || r.escapedRoot) {
                 node.local = false;
                 data.diagnostics.append({Severity::Warning, QStringLiteral("nav-nonlocal"),
