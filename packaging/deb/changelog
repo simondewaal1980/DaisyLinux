@@ -9,6 +9,10 @@ daisylinux (1.0.0-1) unstable; urgency=medium
     WAV/MP2/MP3 bij import, geen overbodige FFmpeg-openingen voor
     ID3-bestanden zonder ingesloten omslag, hergebruik van buffers en
     mapcontroles bij uitpakken en URI-caching voor NCC/SMIL-verwijzingen.
+  * Pak een ZIP-bestand eenmalig uit naar de bibliotheek en vraag daarna of
+    het oorspronkelijke ZIP-bestand verwijderd mag worden. Het uitgepakte
+    boek blijft altijd beschikbaar; bij meerdere boeken uit één archief wordt
+    alleen na een volledige import om verwijdering gevraagd.
 
  -- Simon de Waal <simondewaal1980@users.noreply.github.com>  Thu, 24 Dec 2026 01:00:00 +0100
 

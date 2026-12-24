@@ -2,15 +2,18 @@
 
 #include "core/clock.h"
 #include "core/natural_sort.h"
+#include "daisy/archive.h"
 #include "ui/cover_dialog.h"
 #include "ui/import_choice_dialog.h"
 
+#include <QAbstractButton>
 #include <QApplication>
 #include <QComboBox>
 #include <QDateTime>
 #include <QDir>
 #include <QDragEnterEvent>
 #include <QDropEvent>
+#include <QFile>
 #include <QFileDialog>
 #include <QFileInfo>
 #include <QFrame>
@@ -81,6 +84,39 @@ protected:
         event->acceptProposedAction();
     }
 };
+
+static bool isZipFileSource(const QString &path)
+{
+    if (!QFileInfo(path).isFile())
+        return false;
+    QFile f(path);
+    if (!f.open(QIODevice::ReadOnly))
+        return false;
+    return isZipData(f.read(4));
+}
+
+static bool confirmDeleteSourceZip(QWidget *parent, const QString &zipPath, bool duplicate)
+{
+    QMessageBox box(parent);
+    box.setObjectName(QStringLiteral("deleteSourceZipDialog"));
+    box.setIcon(QMessageBox::Question);
+    box.setWindowTitle(QStringLiteral("ZIP-bestand verwijderen?"));
+    box.setTextFormat(Qt::PlainText);
+    box.setText(duplicate ? QStringLiteral("Het boek staat al in de bibliotheek.")
+                          : QStringLiteral("Het boek is geïmporteerd."));
+    box.setInformativeText(
+        QStringLiteral("Mag het oorspronkelijke ZIP-bestand worden verwijderd?\n\n%1\n\n"
+                       "Het uitgepakte boek blijft beschikbaar in de bibliotheek.")
+            .arg(QDir::toNativeSeparators(zipPath)));
+    box.setStandardButtons(QMessageBox::Yes | QMessageBox::No);
+    box.setDefaultButton(QMessageBox::No);
+    box.setEscapeButton(QMessageBox::No);
+    if (QAbstractButton *yes = box.button(QMessageBox::Yes))
+        yes->setText(QStringLiteral("ZIP verwijderen"));
+    if (QAbstractButton *no = box.button(QMessageBox::No))
+        no->setText(QStringLiteral("Bewaren"));
+    return box.exec() == QMessageBox::Yes;
+}
 
 static QString humanType(DtbType type)
 {
@@ -676,6 +712,7 @@ void LibraryView::importPaths(const QStringList &paths)
         // Repaint the status message without letting user input recurse into
         // another import operation while this one is still running.
         QApplication::processEvents(QEventLoop::ExcludeUserInputEvents);
+        const bool sourceIsZip = isZipFileSource(path);
         const ImportResult r = importService_->importPath(path, [this](const QStringList &titles) {
             return ImportChoiceDialog::choose(this, titles);
         });
@@ -687,6 +724,20 @@ void LibraryView::importPaths(const QStringList &paths)
                 if (!r.importedBookIds.isEmpty())
                     lastImportedId = r.importedBookIds.last();
                 successes << (r.message.isEmpty() ? QStringLiteral("Boek geïmporteerd.") : r.message);
+            }
+            // The ZIP has been fully extracted into the library. Offer to remove the
+            // original archive so it cannot be extracted again by accident.
+            if (sourceIsZip && r.error.isEmpty() && !r.partialSelection && QFileInfo::exists(path)) {
+                if (confirmDeleteSourceZip(this, path, r.duplicate)) {
+                    if (QFile::remove(path)) {
+                        successes << QStringLiteral("ZIP-bestand verwijderd.");
+                    } else {
+                        QMessageBox::warning(
+                            this, QStringLiteral("ZIP-bestand niet verwijderd"),
+                            QStringLiteral("Het ZIP-bestand kon niet worden verwijderd:\n\n%1")
+                                .arg(QDir::toNativeSeparators(path)));
+                    }
+                }
             }
         } else if (r.cancelled) {
             successes << QStringLiteral("Importeren geannuleerd.");

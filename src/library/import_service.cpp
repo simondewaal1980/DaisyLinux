@@ -313,6 +313,7 @@ ImportResult ImportService::importStaged(const QString &stagingDir, const Packag
             aggregate.error = QStringLiteral("geen geldige boekkeuze gemaakt");
             return aggregate;
         }
+        aggregate.partialSelection = selectedRoots.size() < analysis.candidateRoots.size();
     } else {
         selectedRoots << analysis.rootDir;
     }

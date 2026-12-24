@@ -82,6 +82,32 @@ double contrastRatio(const QColor &a, const QColor &b)
     return (std::max(la, lb) + 0.05) / (std::min(la, lb) + 0.05);
 }
 
+void answerDeleteSourceZipPrompt(QMessageBox::StandardButton button)
+{
+    if (auto *box = qobject_cast<QMessageBox *>(QApplication::activeModalWidget())) {
+        if (box->objectName() == QLatin1String("deleteSourceZipDialog")) {
+            if (QAbstractButton *b = box->button(button))
+                b->click();
+        }
+    }
+}
+
+void importZipAnsweringDeletePrompt(MainWindow &window, const QString &zip,
+                                    QMessageBox::StandardButton button)
+{
+    QTimer timer;
+    timer.setInterval(10);
+    QObject::connect(&timer, &QTimer::timeout, [button]() { answerDeleteSourceZipPrompt(button); });
+    timer.start();
+    window.importPath(zip);
+    timer.stop();
+}
+
+void importZipKeepingSource(MainWindow &window, const QString &zip)
+{
+    importZipAnsweringDeletePrompt(window, zip, QMessageBox::No);
+}
+
 void checkInteractiveAccessibility(QWidget *root)
 {
     const auto buttons = root->findChildren<QAbstractButton *>();
@@ -144,6 +170,7 @@ private slots:
     void browserCoverModePanelAndCorePolicy();
     void browserStartPageAndWebEngineDownload();
     void deleteBookWithConfirmation();
+    void importZipOffersSourceDeletion();
 };
 
 void TestGui::initTestCase()
@@ -184,7 +211,7 @@ void TestGui::libraryImportAndAccessibility()
     const QString zip = makeFixtureZip(tmp.path(), opts, QStringLiteral("gui-book"),
                                        QStringLiteral("LezerTestboek"));
 
-    window.importPath(zip);
+    importZipKeepingSource(window, zip);
     QTest::qWait(30);
     QCOMPARE(window.catalog()->allBooks().size(), 1);
     QCOMPARE(window.catalog()->allBooks().at(0).title, QStringLiteral("Lezer Testboek"));
@@ -216,7 +243,7 @@ void TestGui::libraryImportAndAccessibility()
     QCOMPARE(list->count(), 1);
 
     // Duplicate import reports duplicate and keeps one catalog entry.
-    window.importPath(zip);
+    importZipKeepingSource(window, zip);
     QTest::qWait(20);
     QCOMPARE(window.catalog()->allBooks().size(), 1);
     QVERIFY(status->text().contains(QStringLiteral("al in de bibliotheek"), Qt::CaseInsensitive) ||
@@ -238,7 +265,7 @@ void TestGui::libraryViewsSortAndContinue()
     opts.author = QStringLiteral("Zwarte Auteur");
     opts.type = DtbType::AudioFullText;
     const QString zip = makeFixtureZip(tmp.path(), opts, QStringLiteral("extra-book"));
-    window.importPath(zip);
+    importZipKeepingSource(window, zip);
     const QString bookId = window.catalog()->allBooks().at(0).id;
     auto *viewCombo = window.findChild<QComboBox *>(QStringLiteral("libraryViewCombo"));
     auto *sortCombo = window.findChild<QComboBox *>(QStringLiteral("librarySortCombo"));
@@ -291,7 +318,7 @@ void TestGui::readerOpenHighlightNavigationAndTextClick()
     opts.type = DtbType::AudioFullText;
     opts.packageCover = true;
     const QString zip = makeFixtureZip(tmp.path(), opts, QStringLiteral("read-book"));
-    window.importPath(zip);
+    importZipKeepingSource(window, zip);
     const QString bookId = window.catalog()->allBooks().at(0).id;
     QVERIFY(window.openBook(bookId, true, false));
     QTest::qWait(50);
@@ -445,7 +472,7 @@ void TestGui::readerNccTextLinksNavigate()
     opts.title = QStringLiteral("NCC-linkboek");
     opts.type = DtbType::AudioNcc;
     const QString zip = makeFixtureZip(tmp.path(), opts, QStringLiteral("ncc-link-book"));
-    window.importPath(zip);
+    importZipKeepingSource(window, zip);
     QTest::qWait(30);
     const QString bookId = window.catalog()->allBooks().at(0).id;
     QVERIFY(window.openBook(bookId, true, false));
@@ -498,7 +525,7 @@ void TestGui::readerPlaybackKeyboardBookmarksAndProgress()
     opts.type = DtbType::AudioFullText;
     opts.packageCover = true;
     const QString zip = makeFixtureZip(tmp.path(), opts, QStringLiteral("play-book"));
-    window.importPath(zip);
+    importZipKeepingSource(window, zip);
     const QString bookId = window.catalog()->allBooks().at(0).id;
     QVERIFY(window.openBook(bookId, true, false));
     QTest::qWait(40);
@@ -694,7 +721,7 @@ void TestGui::readerSleepTimerAndAutomaticBookmarks()
     opts.title = QStringLiteral("Slaapboek");
     opts.type = DtbType::AudioFullText;
     const QString zip = makeFixtureZip(tmp.path(), opts, QStringLiteral("sleep-book"));
-    window.importPath(zip);
+    importZipKeepingSource(window, zip);
     const QString bookId = window.catalog()->allBooks().at(0).id;
     QVERIFY(window.openBook(bookId, true, false));
     QTest::qWait(40);
@@ -811,7 +838,7 @@ void TestGui::readerTimeJumpControlsAndPersistence()
         opts.title = QStringLiteral("Tijdsprongboek");
         opts.type = DtbType::AudioFullText;
         const QString zip = makeFixtureZip(tmp.path(), opts, QStringLiteral("jump-book"));
-        window.importPath(zip);
+        importZipKeepingSource(window, zip);
         const QString bookId = window.catalog()->allBooks().at(0).id;
         QVERIFY(window.openBook(bookId, true, false));
         QTest::qWait(40);
@@ -915,7 +942,7 @@ void TestGui::readerThemeControlsAndFollowManualScroll()
     opts.title = QStringLiteral("Themaboek");
     opts.type = DtbType::AudioFullText;
     const QString zip = makeFixtureZip(tmp.path(), opts, QStringLiteral("theme-book"));
-    window.importPath(zip);
+    importZipKeepingSource(window, zip);
     const QString bookId = window.catalog()->allBooks().at(0).id;
     QVERIFY(window.openBook(bookId, true, false));
     QTest::qWait(40);
@@ -1024,7 +1051,7 @@ void TestGui::appDarkModeSwitchesAndPersists()
         opts.type = DtbType::AudioFullText;
         opts.packageCover = true;
         const QString zip = makeFixtureZip(tmp.path(), opts, QStringLiteral("dark-book"));
-        window.importPath(zip);
+        importZipKeepingSource(window, zip);
         QTest::qWait(30);
         const QString bookId = window.catalog()->allBooks().at(0).id;
         QVERIFY(window.openBook(bookId, true, false));
@@ -1115,7 +1142,7 @@ void TestGui::coverDialogAndCoverUpdate()
     opts.type = DtbType::AudioOnly;
     opts.packageCover = true;
     const QString zip = makeFixtureZip(tmp.path(), opts, QStringLiteral("cover-book"));
-    window.importPath(zip);
+    importZipKeepingSource(window, zip);
     const QString bookId = window.catalog()->allBooks().at(0).id;
     auto original = window.catalog()->bookById(bookId);
     QVERIFY(original.has_value());
@@ -1221,7 +1248,7 @@ void TestGui::dialogsChoicesShortcutsAndWarningBanner()
     opts.type = DtbType::AudioFullText;
     opts.missingAudioFile = true;
     const QString zip = makeFixtureZip(tmp.path(), opts, QStringLiteral("broken-book"));
-    window.importPath(zip);
+    importZipKeepingSource(window, zip);
     const QString bookId = window.catalog()->allBooks().at(0).id;
     QVERIFY(window.openBook(bookId, true, false));
     QTest::qWait(30);
@@ -1265,7 +1292,7 @@ void TestGui::browserCoverModePanelAndCorePolicy()
     opts.author = QStringLiteral("Auteur Zoek");
     opts.type = DtbType::AudioOnly;
     const QString zip = makeFixtureZip(tmp.path(), opts, QStringLiteral("search-book"));
-    window.importPath(zip);
+    importZipKeepingSource(window, zip);
     const Book book = window.catalog()->allBooks().at(0);
     window.libraryView()->bookListForTest()->setCurrentRow(0);
 
@@ -1447,7 +1474,7 @@ void TestGui::deleteBookWithConfirmation()
     opts.title = QStringLiteral("Weg te gooien boek");
     opts.type = DtbType::AudioOnly;
     const QString zip = makeFixtureZip(tmp.path(), opts, QStringLiteral("delete-book"));
-    window.importPath(zip);
+    importZipKeepingSource(window, zip);
     QCOMPARE(window.catalog()->allBooks().size(), 1);
     const Book book = window.catalog()->allBooks().at(0);
     const QString dir = book.libraryPath;
@@ -1491,6 +1518,40 @@ void TestGui::deleteBookWithConfirmation()
     QVERIFY(!QFileInfo::exists(cover));
     QVERIFY(!window.readerView()->hasBook());
     QVERIFY(window.findChild<QLabel *>(QStringLiteral("statusLabel"))->text().contains(QStringLiteral("verwijderd"), Qt::CaseInsensitive));
+}
+
+void TestGui::importZipOffersSourceDeletion()
+{
+    QTemporaryDir tmp;
+    MainWindow window(tmp.path());
+    window.resize(1100, 720);
+    window.show();
+    QTest::qWaitForWindowExposed(&window);
+    QApplication::setActiveWindow(&window);
+    QTest::qWait(20);
+
+    // Choosing "Bewaren" leaves the source ZIP in place.
+    SyntheticBookOptions keepOpts;
+    keepOpts.title = QStringLiteral("Bewaarboek");
+    keepOpts.type = DtbType::AudioOnly;
+    const QString keepZip = makeFixtureZip(tmp.path(), keepOpts, QStringLiteral("keep-zip"));
+    importZipKeepingSource(window, keepZip);
+    QVERIFY2(QFileInfo::exists(keepZip), "source ZIP must remain when the user chooses Bewaren");
+    QCOMPARE(window.catalog()->allBooks().size(), 1);
+
+    // Choosing "ZIP verwijderen" removes only the source archive after a successful import.
+    SyntheticBookOptions deleteOpts;
+    deleteOpts.title = QStringLiteral("Verwijderboek");
+    deleteOpts.type = DtbType::AudioOnly;
+    const QString deleteZip = makeFixtureZip(tmp.path(), deleteOpts, QStringLiteral("delete-zip"));
+    importZipAnsweringDeletePrompt(window, deleteZip, QMessageBox::Yes);
+    QCOMPARE(window.catalog()->allBooks().size(), 2);
+    QVERIFY2(!QFileInfo::exists(deleteZip), "source ZIP must be deleted after confirmation");
+    const Book book = window.catalog()->allBooks().at(1);
+    QVERIFY(QFileInfo::exists(book.libraryPath + QStringLiteral("/ncc.html")));
+    auto *status = window.findChild<QLabel *>(QStringLiteral("statusLabel"));
+    QVERIFY(status != nullptr);
+    QVERIFY(status->text().contains(QStringLiteral("ZIP-bestand verwijderd"), Qt::CaseInsensitive));
 }
 
 QTEST_MAIN(TestGui)

@@ -36,7 +36,12 @@ Wat gebeurt er bij het importeren?
 4. Het boek wordt atomair naar de bibliotheekmap verplaatst, voorzien van een omslag en
    in de catalogus opgenomen. Een boek dat al aanwezig is (zelfde inhoud) wordt niet
    opnieuw geïmporteerd; een ander boek met dezelfde titel blijft gewoon mogelijk.
-5. Een boek met ontbrekende of beschadigde onderdelen wordt geopend met een
+5. Na een geslaagde import van een ZIP-bestand vraagt DaisyLinux of het
+   oorspronkelijke ZIP-bestand mag worden verwijderd. Het boek is dan al eenmalig
+   uitgepakt en naar de bibliotheekmap verplaatst; ook na verwijderen van de ZIP
+   blijft het boek beschikbaar in de bibliotheek. Kies **Bewaren** om het archief te
+   houden.
+6. Een boek met ontbrekende of beschadigde onderdelen wordt geopend met een
    waarschuwingsbalk en een knop **Bekijk waarschuwingen**. Niet-afspeelbare passages
    worden overgeslagen; de rest blijft bruikbaar.
 

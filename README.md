@@ -37,7 +37,9 @@ De uitvoerbare applicatie heet `daisyplayer`.
   gedetecteerd en met een duidelijke melding overgeslagen.
 - **Import:** uitgepakte mappen, gemounte media en ZIP-bestanden (met keuzelijst bij
   meerdere boeken in één archief), via de knop, drag-and-drop, opdrachtregel en
-  "Openen met".
+  "Openen met". Een ZIP wordt eenmalig naar de bibliotheek uitgepakt; daarna vraagt
+  de applicatie of het oorspronkelijke ZIP-bestand verwijderd mag worden. Het boek
+  blijft altijd in de bibliotheek beschikbaar.
 - **Veilige verwerking:** ZIP-slip, symlinks/hardlinks, dubbele entries, te veel entries,
   extreme compressieverhoudingen en uitpaklimieten worden geweigerd. XML wordt zonder
   externe resolutie gelezen; boektekst wordt gesaneerd en bevat geen actieve inhoud.
@@ -227,7 +229,7 @@ Testreeksen:
 | `test_library` | SQLite CRUD, migraties v1→v2→v3, handmatige/automatische bladwijzers, instellingen (incl. tijdspronggrootte), coverprioriteit (incl. ID3 APIC), atomaire import, deduplicatie, multi-boekkeuze, codec-diagnostiek, verwijderen |
 | `test_audio` | FFmpeg-decoder (WAV/MP2/MP3, trimmen, snelheid/`atempo`), FakeAudioOutput, afspeelklok, pauzeren, zoeken, relatieve tijdsprong, clipwissels, snelheid, slaaptimers, afspeelgebeurtenissen voor automatische bladwijzers, apparaatverlies |
 | `test_browser` | startpagina/links, coverzoeker-hulpen, lokale HTTP-server, download/import, coverdoel, annuleren, foutpaden, WebEngine-adapter, staging-opruiming |
-| `test_gui` | offscreen GUI-flows: importeren, zoeken, raster/lijst, openen, markeren, navigatie, klikken in tekst, toetsenbord, tijdsprongknoppen en -sneltoetsen, handmatige en automatische bladwijzers, slaaptimer met aftelling, voortgang/hervatten, thema, donkere modus, covers, dialogen, waarschuwingen, browser-startpagina, echte WebEngine-download en verwijderen |
+| `test_gui` | offscreen GUI-flows: importeren (incl. vraag om bron-ZIP te verwijderen), zoeken, raster/lijst, openen, markeren, navigatie, klikken in tekst, toetsenbord, tijdsprongknoppen en -sneltoetsen, handmatige en automatische bladwijzers, slaaptimer met aftelling, voortgang/hervatten, thema, donkere modus, covers, dialogen, waarschuwingen, browser-startpagina, echte WebEngine-download en verwijderen |
 
 Zie [`docs/status.md`](docs/status.md) voor de actuele testresultaten en wat niet in deze
 omgeving geverifieerd kon worden.

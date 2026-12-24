@@ -16,6 +16,7 @@ struct ImportResult {
     bool duplicate = false;
     bool cancelled = false;
     bool needsChoice = false;
+    bool partialSelection = false;
     QString error;
     QString message;
     QString bookId;

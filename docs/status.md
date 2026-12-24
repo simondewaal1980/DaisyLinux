@@ -33,13 +33,20 @@ Datum: 24 december 2026.
   van circa 642 MB van 1,2 s naar 0,7 s en het openen van een boek met 8.000
   passages van 217 ms naar 146 ms. De stabiliteitsverbeteringen uit de vorige
   ronde blijven ongewijzigd aanwezig.
+- **Eenmalig ZIP uitpakken en bron opruimen:** na een geslaagde import van
+  een ZIP-bestand vraagt de bibliotheek of het oorspronkelijke archief
+  verwijderd mag worden (standaard **Bewaren**). Het boek staat dan al
+  uitgepakt in de bibliotheek, zodat het archief niet bij een volgende keer
+  openen opnieuw hoeft te worden uitgepakt. Bij een gedeeltelijke keuze uit
+  een archief met meerdere boeken of bij fouten wordt niet om verwijdering
+  gevraagd.
 
 ## Samenvatting
 
 De fasen 0 tot en met 5 uit `PLAN.md` zijn in broncode uitgewerkt. De applicatie bouwt
 als `daisyplayer`, de kernbibliotheek `daisy_core` en de GUI-bibliotheek `daisy_ui`
 bouwen schoon met de beschikbare toolchain. Alle zes automatische testreeksen slagen
-(65 testfuncties, inclusief offscreen GUI- en echte WebEngine-tests). Daarnaast zijn een
+(70 testfuncties, inclusief offscreen GUI- en echte WebEngine-tests). Daarnaast zijn een
 zelfstandige x86_64-AppImage en een Debian/Ubuntu-pakket gebouwd:
 `dist/DaisyLinux-1.0.0-x86_64.AppImage` en `dist/DaisyLinux-1.0.0-amd64.deb`. Beide
 delen dezelfde draagbare runtime (officiële Qt 6.8.3, FFmpeg 7.1.1 en libarchive 3.8.5,
@@ -93,10 +100,10 @@ Op een normale ontwikkelmachine met de in de README genoemde `-dev`-pakketten vo
 - **Tests:** `ctest --output-on-failure` — 6/6 reeksen geslaagd:
   - `test_daisy_core`: 14 testfuncties
   - `test_security`: 8 testfuncties
-  - `test_library`: 9 testfuncties
-  - `test_audio`: 13 testfuncties
+  - `test_library`: 10 testfuncties
+  - `test_audio`: 16 testfuncties
   - `test_browser`: 7 testfuncties
-  - `test_gui`: 13 testfuncties
+  - `test_gui`: 15 testfuncties
 - **DAISY-inhoudstypen:** synthetische fixtures voor `audioOnly`, `audioNcc`,
   `audioPartText`, `audioFullText`, `textPartAudio` en `textNcc` worden ingelezen met de
   verwachte navigatie, phrases, tekstverwijzingen en audio.
@@ -120,7 +127,8 @@ Op een normale ontwikkelmachine met de in de README genoemde `-dev`-pakketten vo
   slaaptimers (inclusief afspeelgebeurtenissen voor automatische bladwijzers),
   overgeslagen defecte onderdelen en apparaatverlies.
 - **Bibliotheek/import:** atomaire import, deduplicatie op inhoudshash zonder verlies van
-  een ander geldig boek, multi-boekkeuze, mappen/ZIP's, EPUB/DAISY 3-weigering,
+  een ander geldig boek, multi-boekkeuze, mappen/ZIP's, eenmalig uitpakken met de vraag
+  om het bron-ZIP-bestand te verwijderen (bewaren of verwijderen), EPUB/DAISY 3-weigering,
   codec-diagnostiek (Sigtuna), verwijderen en opruimen van staging; catalogusmigraties
   v1→v2→v3 en persistentie van handmatige versus automatische bladwijzers.
 - **Browser/downloads:** startpagina-links in echte WebEngine-DOM, navigatie naar lokale
@@ -176,7 +184,7 @@ Op een normale ontwikkelmachine met de in de README genoemde `-dev`-pakketten vo
   bestaat pas sinds Qt 6.10 en is met een `QT_VERSION`-guard vervangen door
   `setBufferSize` op oudere Qt-versies; bij het opnieuw inschakelen van **Tekst volgen**
   of expliciete navigatie wordt de huidige passage nu gecentreerd in beeld gebracht, ook
-  als die aan de rand van de viewport nog zichtbaar was. Alle 6 testreeksen (64
+  als die aan de rand van de viewport nog zichtbaar was. Alle 6 testreeksen (70
   testfuncties) slagen zowel met Qt 6.10.2 (host) als met Qt 6.8.3 (Ubuntu 22.04-container
   en Debian 12-container).
 
