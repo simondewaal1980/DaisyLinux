@@ -1720,17 +1720,27 @@ ApplicationWindow {
                             Label { text: "Snelheid"; color: Theme.ink }
                             ComboBox {
                                 id: speedCombo
-                                model: [0.5, 0.75, 1.0, 1.25, 1.5, 1.75, 2.0, 2.5, 3.0]
+                                model: [
+                                    { label: "0,50×", value: 0.5 },
+                                    { label: "0,75×", value: 0.75 },
+                                    { label: "1,00×", value: 1.0 },
+                                    { label: "1,25×", value: 1.25 },
+                                    { label: "1,50×", value: 1.5 },
+                                    { label: "1,75×", value: 1.75 },
+                                    { label: "2,00×", value: 2.0 },
+                                    { label: "2,50×", value: 2.5 },
+                                    { label: "3,00×", value: 3.0 }
+                                ]
                                 enabled: playback.speedAvailable !== false
                                 currentIndex: {
                                     var s = playback.speed || 1.0;
                                     for (var i = 0; i < model.length; ++i)
-                                        if (Math.abs(model[i] - s) < 0.001) return i;
+                                        if (Math.abs(model[i].value - s) < 0.001) return i;
                                     return 2;
                                 }
-                                textRole: "displayText"
+                                textRole: "label"
                                 displayText: (playback.speed || 1.0).toFixed(2).replace(".", ",") + "×"
-                                onActivated: function(index) { backend.setSpeed(model[index]); }
+                                onActivated: function(index) { backend.setSpeed(model[index].value); }
                                 Accessible.name: "Afspeelsnelheid"
                             }
                             Label { text: "Tijdsprong"; color: Theme.ink }

@@ -69,7 +69,7 @@ Het project is omgezet van C++20/CMake/Qt Widgets naar een Rust-workspace:
   bibliotheek/detail/lezer-afbeeldingen krijgen een mtime-cachebuster zodat een toegepaste
   omslag direct zichtbaar is. Dit is geverifieerd met een offscreen QML/WebEngine-test
   (contextmenu, download-signaal en afbeeldings-URL met query) en de workspace-tests.
-- **Packaging:** de Rust-versie is verpakt als draagbaar `.deb`-pakket (versie 1.0.0-5,
+- **Packaging:** de Rust-versie is verpakt als draagbaar `.deb`-pakket (versie 1.0.0-6,
   Debian/Ubuntu, Qt 6.10.2, Rust 1.99.1) en AppImage en getest met `--version` en de
   headless GUI-rooktest; het `.deb`-pakket is schoon geïnstalleerd en getest in
   `debian:12-slim`, `ubuntu:22.04` en op de Ubuntu 26.04-host. De `.deb` gebruikt

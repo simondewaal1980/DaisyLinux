@@ -1270,7 +1270,7 @@ impl BackendRust {
         book_id: &str,
         start: Option<PlaybackPosition>,
         show_progress_prompt: bool,
-    ) -> Result<(String, bool), String> {
+    ) -> Result<(String, Option<String>), String> {
         let book = self
             .catalog
             .borrow()
@@ -1288,10 +1288,9 @@ impl BackendRust {
         loaded.book = book.clone();
         loaded.root_path = book.library_path.clone();
         loaded.ncc_rel_path = book.ncc_rel_path.clone();
-        let saved = self.catalog.borrow().load_progress(book_id);
         let mut start_pos = start;
         if start_pos.is_none() && show_progress_prompt {
-            if let Some(p) = saved.clone() {
+            if let Some(p) = self.catalog.borrow().load_progress(book_id) {
                 if p.phrase_index >= 0 && (p.phrase_index as usize) < loaded.timeline.phrases.len()
                 {
                     let t = global_time_for_position(&loaded.timeline.phrases, &p);
@@ -1299,11 +1298,10 @@ impl BackendRust {
                         let phrase_number = p.phrase_index + 1;
                         self.pending_progress_book_id = Some(book_id.to_string());
                         self.pending_progress_position = Some(p);
-                        self.progress_prompt_text = QString::from(&format!(
+                        let prompt_text = format!(
                             "U was gebleven bij {} (passage {}). Wilt u verder lezen vanaf die positie?",
-                            format_clock(t, false), phrase_number));
-                        self.progress_prompt_visible = true;
-                        return Ok(("".to_string(), true));
+                            format_clock(t, false), phrase_number);
+                        return Ok(("".to_string(), Some(prompt_text)));
                     }
                 }
             }
@@ -1329,19 +1327,7 @@ impl BackendRust {
             .lock()
             .unwrap_or_else(|e| e.into_inner())
             .clear();
-        self.window_title = QString::from(&format!("{} — DaisyLinux", book.title));
-        let msg = if let Some(p) = saved {
-            if start_pos.is_none() && show_progress_prompt {
-                // Prompt path returned earlier; here only when start was provided.
-                let _ = p;
-                format!("Boek geopend: {}", book.title)
-            } else {
-                format!("Boek geopend: {}", book.title)
-            }
-        } else {
-            format!("Boek geopend: {}", book.title)
-        };
-        Ok((msg, false))
+        Ok((format!("Boek geopend: {}", book.title), None))
     }
 
     fn process_session_events_inner(&mut self) -> (Vec<String>, bool, bool, bool) {
@@ -1756,18 +1742,24 @@ impl ffi::Backend {
             me.open_book_now(book_id, start, show_prompt)
         };
         match result {
-            Ok((msg, prompted)) => {
-                if prompted {
-                    let text = {
-                        let this = self.as_ref();
-                        this.rust().progress_prompt_text.clone()
-                    };
-                    self.as_mut().set_progress_prompt_text(text);
+            Ok((msg, prompt)) => {
+                if let Some(text) = prompt {
+                    self.as_mut()
+                        .set_progress_prompt_text(QString::from(&text));
                     self.as_mut().set_progress_prompt_visible(true);
                 } else {
                     self.as_mut().set_progress_prompt_visible(false);
                     if !msg.is_empty() {
                         self.as_mut().announce(msg);
+                    }
+                    let title = self
+                        .as_ref()
+                        .rust()
+                        .loaded
+                        .as_ref()
+                        .map(|l| format!("{} — DaisyLinux", l.book.title));
+                    if let Some(title) = title {
+                        self.as_mut().set_window_title(QString::from(&title));
                     }
                     self.as_mut().sync_reader_all(true);
                     self.as_mut().request_tab_prop(1);
@@ -1986,6 +1978,15 @@ impl ffi::Backend {
         match result {
             Ok((msg, _)) => {
                 self.as_mut().announce(msg);
+                let title = self
+                    .as_ref()
+                    .rust()
+                    .loaded
+                    .as_ref()
+                    .map(|l| format!("{} — DaisyLinux", l.book.title));
+                if let Some(title) = title {
+                    self.as_mut().set_window_title(QString::from(&title));
+                }
                 self.as_mut().sync_reader_all(true);
                 self.as_mut().request_tab_prop(1);
             }
@@ -2896,7 +2897,6 @@ impl ffi::Backend {
             let mut me = self.as_mut().rust_mut();
             me.settings.set_app_theme(parsed);
             me.settings.sync();
-            me.theme = QString::from(app_theme_to_string(parsed));
             me.write_start_page()
         };
         self.as_mut()
@@ -2915,12 +2915,11 @@ impl ffi::Backend {
         if self.as_ref().rust().system_dark == dark {
             return;
         }
+        self.as_mut().set_system_dark(dark);
         let start_url = {
             let mut me = self.as_mut().rust_mut();
-            me.system_dark = dark;
             me.write_start_page()
         };
-        self.as_mut().set_system_dark(dark);
         self.as_mut()
             .set_start_page_file_url(QString::from(&start_url));
         self.as_mut().sync_reader_meta_props();

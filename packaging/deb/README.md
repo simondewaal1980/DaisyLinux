@@ -171,8 +171,9 @@ APPIMAGETOOL=/pad/naar/appimagetool \
 
 ## Geverifieerd
 
-Op 27 december 2026 is de Rust-versie (inclusief herstel van de omslagzoeker in de
-browser en de visuele QML-verbeteringen, pakketversie 1.0.0-5) als volgt gebouwd en
+Op 27 december 2026 is de Rust-versie (inclusief herstel van het openen van boeken
+met bewaarde voortgang, de keuzelijst van de afspeelsnelheid en de eerdere
+omslagzoeker- en QML-verbeteringen, pakketversie 1.0.0-6) als volgt gebouwd en
 getest:
 
 - **Build en tests:** de release-build in de Ubuntu 22.04-container met Qt 6.10.2 en
@@ -195,8 +196,8 @@ getest:
   GUI-rooktest slaagde met `rc=0`.
 - **Inhoud:** desktopbestand, pictogrammen, docs, QML-modules, `dpkg-deb --info`,
   `--contents` en de relatieve symlink `/usr/bin/daisyplayer` zijn gecontroleerd.
-- **Hostinstallatie:** het `.deb`-pakket 1.0.0-5 is op Ubuntu 26.04 geïnstalleerd als
-  upgrade vanaf 1.0.0-4; zowel de geïnstalleerde launcher als de uitgepakte runtime
+- **Hostinstallatie:** het `.deb`-pakket 1.0.0-6 is op Ubuntu 26.04 geïnstalleerd als
+  upgrade vanaf 1.0.0-5; zowel de geïnstalleerde launcher als de uitgepakte runtime
   doorliepen de headless rooktest met `rc=0`.
 
 Niet handmatig geverifieerd: echte schermlezer/Orca, accounts op externe bibliotheken,

@@ -1,3 +1,16 @@
+daisylinux (1.0.0-6) unstable; urgency=medium
+
+  * Herstel het openen van boeken met een bewaarde leespositie: de vraag
+    "Verder lezen?" wordt weer getoond doordat de prompttekst en zichtbaarheid
+    via de Qt-properties worden bijgewerkt en het wijzigingssignaal naar QML
+    wordt verstuurd.
+  * Herstel de keuzelijst van de afspeelsnelheid zodat alle snelheden weer met
+    een leesbaar label (bijvoorbeeld 1,25×) worden getoond en gekozen.
+  * Werk venstertitel, thema en systeemthema bij via de Qt-properties zodat
+    wijzigingen direct in de interface zichtbaar worden.
+
+ -- Simon de Waal <simondewaal1980@users.noreply.github.com>  Sun, 27 Dec 2026 01:42:00 +0100
+
 daisylinux (1.0.0-5) unstable; urgency=medium
 
   * Verbeter de QML-interface van de Rust-versie: scrollpanelen (boekdetails,
