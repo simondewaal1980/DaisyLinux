@@ -30,11 +30,11 @@ APP_NAME="DaisyLinux"
 RUNTIME_DIR="${RUNTIME_DIR:-$ROOT_DIR/build/deb/runtime}"
 OUTPUT=""
 VERSION=""
-REVISION="${REVISION:-1}"
+REVISION="${REVISION:-5}"
 ARCH="${ARCH:-}"
 DEPENDS_OVERRIDE="${DEPENDS:-}"
 
-DEFAULT_DEPENDS="libc6 (>= 2.35), libstdc++6 (>= 12), libgcc-s1, libgl1, libegl1, libgles2, libdrm2, libgbm1, libgl1-mesa-dri, libx11-6, libxext6, libxfixes3, libxrandr2, libxrender1, libxi6, libxcomposite1, libxcursor1, libxdamage1, libxtst6, libxkbcommon0, libxkbcommon-x11-0, libwayland-client0, libwayland-cursor0, libwayland-egl1, libwayland-server0, xkb-data"
+DEFAULT_DEPENDS="libc6 (>= 2.35), libstdc++6 (>= 12), libgcc-s1, libasound2, libgl1, libegl1, libgles2, libdrm2, libgbm1, libgl1-mesa-dri, libx11-6, libxext6, libxfixes3, libxrandr2, libxrender1, libxi6, libxcomposite1, libxcursor1, libxdamage1, libxtst6, libxkbcommon0, libxkbcommon-x11-0, libwayland-client0, libwayland-cursor0, libwayland-egl1, libwayland-server0, xkb-data, ffmpeg, curl"
 
 log() { printf '[deb] %s\n' "$*" >&2; }
 die() { printf '[deb] FOUT: %s\n' "$*" >&2; exit 1; }
@@ -46,7 +46,7 @@ Gebruik: $(basename "$0") [opties]
 Opties:
   --runtime MAP       Voorbereide runtime (standaard: $ROOT_DIR/build/deb/runtime)
   --output BESTAND    Pad van het .deb-pakket (standaard: dist/$APP_NAME-<versie>-<arch>.deb)
-  --version VERSIE    Upstreamversie (standaard: uit CMakeLists.txt)
+  --version VERSIE    Upstreamversie (standaard: uit Cargo.toml)
   --revision REVISIE  Debian-revisie (standaard: $REVISION)
   --arch ARCH         Debian-architectuur (standaard: van de bouwhost, bijvoorbeeld amd64)
   -h, --help          Toon deze hulp
@@ -118,9 +118,9 @@ RUNTIME_DIR=$(abs_path "$RUNTIME_DIR")
 # 1. Versie, architectuur en hulpmiddelen bepalen
 # ---------------------------------------------------------------------------
 if [[ -z "$VERSION" ]]; then
-    VERSION=$(sed -n 's/^project(DaisyLinux VERSION \([^ )]*\).*/\1/p' "$ROOT_DIR/CMakeLists.txt" | head -n 1)
+    VERSION=$(sed -n 's/^version = "\([^"]*\)"/\1/p' "$ROOT_DIR/Cargo.toml" | head -n 1)
 fi
-[[ -n "$VERSION" ]] || die "Kon de projectversie niet uit CMakeLists.txt lezen."
+[[ -n "$VERSION" ]] || die "Kon de projectversie niet uit Cargo.toml lezen."
 
 if [[ -z "$ARCH" ]]; then
     case "$(uname -m)" in
@@ -180,11 +180,18 @@ install -d "$PKG_ROOT/DEBIAN" \
     "$PKG_ROOT/usr/share/doc/$PACKAGE_NAME"
 
 install -m 0755 "$RUNTIME_DIR/usr/bin/daisyplayer" "$DAISY_DIR/bin/daisyplayer"
+# Extra hulpprogramma's in usr/bin (bijvoorbeeld meegebundelde ffmpeg/ffprobe)
+# komen naast de applicatie in bin/ terecht.
+find "$RUNTIME_DIR/usr/bin" -maxdepth 1 -type f ! -name daisyplayer -exec install -m 0755 {} "$DAISY_DIR/bin/" \;
 cp -a "$RUNTIME_DIR/usr/lib/." "$DAISY_DIR/lib/"
 cp -a "$RUNTIME_DIR/usr/libexec/." "$DAISY_DIR/libexec/"
 cp -a "$RUNTIME_DIR/usr/plugins/." "$DAISY_DIR/plugins/"
 cp -a "$RUNTIME_DIR/usr/resources/." "$DAISY_DIR/resources/"
 cp -a "$RUNTIME_DIR/usr/translations/." "$DAISY_DIR/translations/"
+if [[ -d "$RUNTIME_DIR/usr/qml" ]]; then
+    mkdir -p "$DAISY_DIR/qml"
+    cp -a "$RUNTIME_DIR/usr/qml/." "$DAISY_DIR/qml/"
+fi
 
 install -m 0755 "$SCRIPT_DIR/daisyplayer-launcher.sh" "$DAISY_DIR/daisyplayer-launcher"
 ln -s ../lib/daisylinux/daisyplayer-launcher "$PKG_ROOT/usr/bin/daisyplayer"
@@ -233,9 +240,9 @@ Description: accessible offline DAISY 2.02 player
  bookmarks, a sleep timer, configurable time jumps, a library with cover
  management, and an integrated web browser for downloading books.
  .
- The package bundles the Qt, FFmpeg and libarchive runtime in
- /usr/lib/daisylinux and provides the daisyplayer executable, desktop entry
- and icons.
+ The package bundles the Qt/QML runtime in /usr/lib/daisylinux and
+ provides the daisyplayer executable, desktop entry and icons. Audio
+ decoding and HTTPS downloads use ffmpeg/ffprobe and curl.
 EOF
 
 cat > "$PKG_ROOT/DEBIAN/postinst" <<'EOF'

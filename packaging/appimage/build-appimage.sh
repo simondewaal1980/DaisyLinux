@@ -45,7 +45,7 @@ Omgevingsvariabelen:
   QT_LIBEXECS         Overschrijf de map met QtWebEngineProcess
   QT_RESOURCES        Overschrijf de map met qtwebengine_resources*.pak
   QT_TRANSLATIONS     Overschrijf de Qt-vertaalmap (met qtwebengine_locales)
-  VERSION             Overschrijf de versie uit CMakeLists.txt
+  VERSION             Overschrijf de versie uit Cargo.toml
   ARCH                Overschrijf de architectuur (standaard: uname -m)
   JOBS                Aantal parallelle bouwtaaks
 EOF
@@ -146,9 +146,9 @@ if [[ -n "$RUNTIME" ]]; then
         die "Runtime onvolledig: WebEngine-locales ontbreken."
 
     if [[ -z "${VERSION:-}" ]]; then
-        VERSION=$(sed -n 's/^project(DaisyLinux VERSION \([^ )]*\).*/\1/p' "$ROOT_DIR/CMakeLists.txt" | head -n 1)
+        VERSION=$(sed -n 's/^version = "\([^"]*\)"/\1/p' "$ROOT_DIR/Cargo.toml" | head -n 1)
     fi
-    [[ -n "$VERSION" ]] || die "Kon de projectversie niet uit CMakeLists.txt lezen."
+    [[ -n "$VERSION" ]] || die "Kon de projectversie niet uit Cargo.toml lezen."
     ARCH="${ARCH:-$(uname -m)}"
     if [[ -z "$OUTPUT" ]]; then
         OUTPUT="$ROOT_DIR/dist/${APP_NAME}-${VERSION}-${ARCH}.AppImage"
@@ -187,31 +187,20 @@ fi
 # 1. Bouwen (of bestaande build gebruiken)
 # ---------------------------------------------------------------------------
 if ((DO_BUILD)); then
-    if [[ -f "$BUILD_DIR/CMakeCache.txt" ]]; then
-        log "Bestaande build bijwerken: $BUILD_DIR"
-        cmake --build "$BUILD_DIR" --target daisyplayer --parallel "$JOBS"
-    else
-        generator=()
-        if command -v ninja >/dev/null 2>&1; then
-            generator=(-G Ninja)
-        fi
-        log "Nieuwe Release-build configureren in $BUILD_DIR"
-        cmake -S "$ROOT_DIR" -B "$BUILD_DIR" "${generator[@]}" \
-            -DCMAKE_BUILD_TYPE=Release -DDAISY_BUILD_TESTS=OFF -DDAISY_BUILD_GUI=ON
-        cmake --build "$BUILD_DIR" --target daisyplayer --parallel "$JOBS"
-    fi
+    log "Release-build bouwen met Cargo in $ROOT_DIR/target"
+    (cd "$ROOT_DIR" && cargo build --release --locked --bin daisyplayer)
 fi
 
-BINARY="$BUILD_DIR/daisyplayer"
+BINARY="$ROOT_DIR/target/release/daisyplayer"
 [[ -x "$BINARY" ]] || die "Uitvoerbaar bestand niet gevonden: $BINARY (bouw eerst of laat --no-build weg)."
 
 # ---------------------------------------------------------------------------
 # 2. Versie, architectuur en Qt-paden bepalen
 # ---------------------------------------------------------------------------
 if [[ -z "${VERSION:-}" ]]; then
-    VERSION=$(sed -n 's/^project(DaisyLinux VERSION \([^ )]*\).*/\1/p' "$ROOT_DIR/CMakeLists.txt" | head -n 1)
+    VERSION=$(sed -n 's/^version = "\([^"]*\)"/\1/p' "$ROOT_DIR/Cargo.toml" | head -n 1)
 fi
-[[ -n "$VERSION" ]] || die "Kon de projectversie niet uit CMakeLists.txt lezen."
+[[ -n "$VERSION" ]] || die "Kon de projectversie niet uit Cargo.toml lezen."
 ARCH="${ARCH:-$(uname -m)}"
 [[ "$ARCH" != unknown ]] || die "Kon de architectuur niet bepalen."
 

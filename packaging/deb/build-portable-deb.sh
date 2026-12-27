@@ -2,20 +2,24 @@
 # Bouwt het draagbare Debian-pakket vanaf nul in een Ubuntu 22.04-container.
 #
 # Deze route levert het release-pakket voor Debian 12/13 en Ubuntu 22.04+:
-#   * officiële Qt 6.8.3 (x86_64, gebouwd tegen glibc 2.28);
-#   * FFmpeg 7.1.1 en libarchive 3.8.5, uit bron gebouwd in Ubuntu 22.04
-#     (glibc 2.35), zodat het pakket op oudere distributies werkt;
-#   * daisyplayer uit de huidige bronmap;
+#   * officiële Qt 6.10.2 (x86_64, gebouwd tegen glibc 2.34);
+#   * de Rust-applicatie daisyplayer, gebouwd in Ubuntu 22.04 (glibc 2.35)
+#     met een vaste Rust-toolchain;
 #   * verpakking met packaging/deb/build-deb.sh.
 #
+# De Rust-versie gebruikt ffmpeg/ffprobe voor audio en curl voor HTTPS-downloads;
+# die hulpprogramma's worden als pakketafhankelijkheid opgegeven en zijn in de
+# bouwcontainer aanwezig voor de tests.
+#
 # Benodigd op de bouwhost: bash, docker, curl, tar, xz, python3 met venv/pip
-# (voor aqtinstall) en dpkg-deb. De eerste bouw downloadt Qt (circa 1 GB) en
-# slaat alles op in build/deb-cache; latere bouws hergebruiken die cache.
+# (voor aqtinstall) en dpkg-deb. De eerste bouw downloadt Qt (circa 1 GB) en de
+# Rust-toolchain en slaat alles op in build/deb-cache; latere bouws hergebruiken
+# die cache.
 #
 # Gebruik:
 #   packaging/deb/build-portable-deb.sh
 #   packaging/deb/build-portable-deb.sh --output dist/DaisyLinux-1.0.0-amd64.deb
-#   QT_DIR=/pad/naar/qt/6.8.3/gcc_64 packaging/deb/build-portable-deb.sh
+#   QT_DIR=/pad/naar/qt/6.10.2/gcc_64 packaging/deb/build-portable-deb.sh
 #
 # Zie packaging/deb/README.md voor de eenvoudigere route met een bestaande runtime.
 
@@ -24,11 +28,9 @@ set -Eeuo pipefail
 SCRIPT_DIR=$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 ROOT_DIR=$(CDPATH= cd -- "$SCRIPT_DIR/../.." && pwd)
 
-QT_VERSION=${QT_VERSION:-6.8.3}
-FFMPEG_VERSION=${FFMPEG_VERSION:-7.1.1}
-FFMPEG_URL=${FFMPEG_URL:-https://ffmpeg.org/releases/ffmpeg-${FFMPEG_VERSION}.tar.xz}
-LIBARCHIVE_VERSION=${LIBARCHIVE_VERSION:-3.8.5}
-LIBARCHIVE_URL=${LIBARCHIVE_URL:-https://github.com/libarchive/libarchive/releases/download/v${LIBARCHIVE_VERSION}/libarchive-${LIBARCHIVE_VERSION}.tar.xz}
+QT_VERSION=${QT_VERSION:-6.10.2}
+RUST_TOOLCHAIN=${RUST_TOOLCHAIN:-1.99.1}
+RUST_DIST_URL=${RUST_DIST_URL:-https://static.rust-lang.org/dist/rust-${RUST_TOOLCHAIN}-x86_64-unknown-linux-gnu.tar.xz}
 BUILD_IMAGE=${BUILD_IMAGE:-ubuntu:22.04}
 CACHE_DIR=${CACHE_DIR:-$ROOT_DIR/build/deb-cache}
 OUTPUT=""
@@ -46,11 +48,14 @@ Opties:
 
 Omgevingsvariabelen:
   CACHE_DIR          Cache- en bouwmap (standaard: $ROOT_DIR/build/deb-cache)
-  QT_DIR             Bestaande Qt 6.8.3-installatie (x86_64); anders gedownload met aqtinstall
+  QT_DIR             Bestaande Qt 6.10.2-installatie (x86_64); anders gedownload met aqtinstall
+  QT_VERSION         Te downloaden Qt-versie (standaard: $QT_VERSION)
   AQT                Pad naar een bestaande aqt-installatie (anders in een venv geïnstalleerd)
+  RUST_TOOLCHAIN     Rust-versie voor de bouwcontainer (standaard: $RUST_TOOLCHAIN)
+  RUST_DIST_URL      Download-URL van het officiële Rust-toolchainarchief
   BUILD_IMAGE        Docker-image voor de bouw (standaard: ubuntu:22.04)
   JOBS               Aantal parallelle bouwtaken in de container
-  SKIP_TESTS         Zet op 1 om ctest in de container over te slaan
+  SKIP_TESTS         Zet op 1 om cargo test in de container over te slaan
 EOF
 }
 
@@ -88,19 +93,19 @@ done
 docker info >/dev/null 2>&1 || die "Docker-demon is niet bereikbaar."
 
 if [[ -z "$OUTPUT" ]]; then
-    VERSION_TMP=$(sed -n 's/^project(DaisyLinux VERSION \([^ )]*\).*/\1/p' "$ROOT_DIR/CMakeLists.txt" | head -n 1)
+    VERSION_TMP=$(sed -n 's/^version = "\([^"]*\)"/\1/p' "$ROOT_DIR/Cargo.toml" | head -n 1)
     OUTPUT="$ROOT_DIR/dist/DaisyLinux-${VERSION_TMP}-amd64.deb"
 else
     OUTPUT=$(abs_path "$OUTPUT")
 fi
-mkdir -p "$CACHE_DIR/downloads" "$CACHE_DIR/src" "$CACHE_DIR/work" "$(dirname -- "$OUTPUT")"
+mkdir -p "$CACHE_DIR/downloads" "$CACHE_DIR/work" "$(dirname -- "$OUTPUT")"
 
 # ---------------------------------------------------------------------------
-# 1. Qt 6.8.3 ophalen (of bestaande QT_DIR gebruiken)
+# 1. Qt ophalen (of bestaande QT_DIR gebruiken)
 # ---------------------------------------------------------------------------
 if [[ -z "${QT_DIR:-}" ]]; then
-    QT_DIR="$CACHE_DIR/qt/6.8.3/gcc_64"
-    if [[ ! -d "$QT_DIR/lib/cmake/Qt6" || ! -f "$QT_DIR/lib/libQt6WebEngineWidgets.so.6" ]]; then
+    QT_DIR="$CACHE_DIR/qt/$QT_VERSION/gcc_64"
+    if [[ ! -d "$QT_DIR/lib/cmake/Qt6" || ! -f "$QT_DIR/lib/libQt6WebEngineQuick.so.6" ]]; then
         log "Qt $QT_VERSION downloaden met aqtinstall (eenmalig, circa 1 GB)"
         AQT_BIN=${AQT:-}
         if [[ -z "$AQT_BIN" ]]; then
@@ -113,41 +118,40 @@ if [[ -z "${QT_DIR:-}" ]]; then
             AQT_BIN="$VENV/bin/aqt"
         fi
         "$AQT_BIN" install-qt linux desktop "$QT_VERSION" linux_gcc_64 \
-            -m qtmultimedia qtwebengine qtwebchannel qtpositioning qtimageformats \
+            -m qtwebengine qtwebchannel qtpositioning qtimageformats \
             -O "$CACHE_DIR/qt" > "$CACHE_DIR/aqt-install.log" 2>&1 ||
             { tail -30 "$CACHE_DIR/aqt-install.log" >&2; die "Qt downloaden mislukt."; }
     fi
 fi
 QT_DIR=$(abs_path "$QT_DIR")
-[[ -d "$QT_DIR/lib/cmake/Qt6" && -f "$QT_DIR/lib/libQt6WebEngineWidgets.so.6" ]] ||
-    die "Qt 6.8.3 niet gevonden in $QT_DIR."
+[[ -d "$QT_DIR/lib/cmake/Qt6" && -f "$QT_DIR/lib/libQt6WebEngineQuick.so.6" ]] ||
+    die "Qt $QT_VERSION niet gevonden in $QT_DIR."
 
 # ---------------------------------------------------------------------------
-# 2. FFmpeg- en libarchive-bron ophalen en uitpakken
+# 2. Rust-toolchain ophalen en uitpakken
 # ---------------------------------------------------------------------------
-fetch_and_extract() {
-    local url=$1
-    local tarball=$2
-    local dest=$3
-    local marker=$4
-    if [[ ! -f "$dest/$marker" ]]; then
-        log "Downloaden: $url"
-        curl -fL --retry 3 --retry-delay 2 -o "$tarball.part" "$url" >&2 ||
-            die "Downloaden mislukt: $url"
-        mv "$tarball.part" "$tarball"
-        rm -rf "$dest"
-        mkdir -p "$dest"
-        tar -xJf "$tarball" -C "$dest" --strip-components=1 ||
-            die "Uitpakken mislukt: $tarball"
+RUST_DIR="$CACHE_DIR/rust/$RUST_TOOLCHAIN"
+RUST_TARBALL="$CACHE_DIR/downloads/rust-${RUST_TOOLCHAIN}-x86_64-unknown-linux-gnu.tar.xz"
+if [[ ! -x "$RUST_DIR/bin/rustc" || ! -x "$RUST_DIR/bin/cargo" ]]; then
+    mkdir -p "$CACHE_DIR/downloads" "$CACHE_DIR/rust"
+    if [[ ! -f "$RUST_TARBALL" ]]; then
+        log "Rust $RUST_TOOLCHAIN downloaden"
+        curl -fL --retry 3 --retry-delay 2 -o "$RUST_TARBALL.part" "$RUST_DIST_URL" >&2 ||
+            die "Downloaden van Rust-toolchain mislukt: $RUST_DIST_URL"
+        mv "$RUST_TARBALL.part" "$RUST_TARBALL"
     fi
-}
-
-FFMPEG_TARBALL="$CACHE_DIR/downloads/ffmpeg-${FFMPEG_VERSION}.tar.xz"
-LIBARCHIVE_TARBALL="$CACHE_DIR/downloads/libarchive-${LIBARCHIVE_VERSION}.tar.xz"
-fetch_and_extract "$FFMPEG_URL" "$FFMPEG_TARBALL" "$CACHE_DIR/src/ffmpeg-${FFMPEG_VERSION}" "configure"
-fetch_and_extract "$LIBARCHIVE_URL" "$LIBARCHIVE_TARBALL" "$CACHE_DIR/src/libarchive-${LIBARCHIVE_VERSION}" "configure"
-FFMPEG_SRC="$CACHE_DIR/src/ffmpeg-${FFMPEG_VERSION}"
-LIBARCHIVE_SRC="$CACHE_DIR/src/libarchive-${LIBARCHIVE_VERSION}"
+    log "Rust $RUST_TOOLCHAIN installeren in de cache"
+    RUST_EXTRACT="$CACHE_DIR/rust/.extract-$RUST_TOOLCHAIN"
+    rm -rf "$RUST_EXTRACT" "$RUST_DIR"
+    mkdir -p "$RUST_EXTRACT" "$RUST_DIR"
+    tar -xJf "$RUST_TARBALL" -C "$RUST_EXTRACT" --strip-components=1 ||
+        die "Uitpakken van Rust-toolchain mislukt: $RUST_TARBALL"
+    "$RUST_EXTRACT/install.sh" --prefix="$RUST_DIR" \
+        --components=cargo,rustc,rust-std-x86_64-unknown-linux-gnu \
+        --disable-ldconfig >/dev/null ||
+        die "Installeren van Rust-toolchain mislukt."
+    rm -rf "$RUST_EXTRACT"
+fi
 
 # ---------------------------------------------------------------------------
 # 3. Bouwen en verpakken in een schone Ubuntu 22.04-container
@@ -156,6 +160,7 @@ WORK_DIR="$CACHE_DIR/work"
 CONTAINER_NAME="daisy-portable-builder-$$"
 log "Bouwcontainer starten ($BUILD_IMAGE)"
 log "Qt: $QT_DIR"
+log "Rust: $RUST_DIR ($RUST_TOOLCHAIN)"
 
 # Pakketlijst zonder commentaarregels en lege regels.
 PACKAGES=$(sed -e 's/#.*//' -e '/^[[:space:]]*$/d' "$SCRIPT_DIR/container-packages.txt" | tr '\n' ' ')
@@ -168,11 +173,11 @@ trap cleanup EXIT
 docker run --rm --name "$CONTAINER_NAME" --platform linux/amd64 \
     -v "$ROOT_DIR:/src:ro" \
     -v "$QT_DIR:/opt/qt:ro" \
-    -v "$FFMPEG_SRC:/opt/ffmpeg-src:ro" \
-    -v "$LIBARCHIVE_SRC:/opt/libarchive-src:ro" \
+    -v "$RUST_DIR:/opt/rust:ro" \
     -v "$WORK_DIR:/work" \
     -e HOST_UID="$(id -u)" -e HOST_GID="$(id -g)" \
     -e JOBS="${JOBS:-}" -e SKIP_TESTS="${SKIP_TESTS:-0}" \
+    -e RUST_HOME=/opt/rust \
     "$BUILD_IMAGE" bash -lc '
         set -Eeuo pipefail
         export DEBIAN_FRONTEND=noninteractive

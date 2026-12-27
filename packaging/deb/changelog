@@ -1,3 +1,55 @@
+daisylinux (1.0.0-5) unstable; urgency=medium
+
+  * Verbeter de QML-interface van de Rust-versie: scrollpanelen (boekdetails,
+    omslagzoeker en waarschuwingen) gebruiken nu de beschikbare breedte zodat
+    knoppen, titels en omslagen niet meer afgesneden worden; de actieknoppen
+    voor boek openen en omslagen staan netjes onder elkaar.
+  * Toon omslagen in raster, lijst, details, lezer en audio-only-weergave
+    zonder bijsnijden (PreserveAspectFit) en schaal de grote omslag mee bij
+    lage vensters. Kleinere visuele verbeteringen aan dialogen, themamenu,
+    waarschuwingsbalk en statusbalk.
+
+ -- Simon de Waal <simondewaal1980@users.noreply.github.com>  Sun, 27 Dec 2026 00:52:00 +0100
+
+daisylinux (1.0.0-4) unstable; urgency=medium
+
+  * Ondersteun Google Afbeeldingen-thumbnails die als data:image-URL worden
+    aangeleverd in de omslagzoeker. De contextmenu-actie "Als omslag
+    gebruiken" accepteert nu naast http/https ook data:image-afbeeldingen en
+    laat WebEngine de afbeelding via dezelfde browsersessie in staging
+    downloaden voor het voorbeeld- en bijsnijdvenster.
+
+ -- Simon de Waal <simondewaal1980@users.noreply.github.com>  Sun, 27 Dec 2026 00:25:00 +0100
+
+daisylinux (1.0.0-3) unstable; urgency=medium
+
+  * Herstel het zoeken en toepassen van omslagen in de interne browser van de
+    Rust-versie: het contextmenu claimt nu de WebEngine-contextmenuaanvraag
+    (waardoor niet langer het standaardmenu "Afbeelding opslaan" verscheen en
+    afbeeldingen als mislukte boekdownloads werden bewaard), downloads van
+    omslagen lopen weer via de browsersessie, Google-thumbnails krijgen de
+    lage-resolutiewaarschuwing en "Bronafbeelding openen" gebruikt de
+    oorspronkelijke afbeeldings-URL.
+  * Na het toepassen of herstellen van een omslag werkt de bibliotheek-,
+    detail- en lezerweergave de afbeelding direct bij (cache-busting op de
+    omslag-URL).
+
+ -- Simon de Waal <simondewaal1980@users.noreply.github.com>  Sun, 27 Dec 2026 00:15:00 +0100
+
+daisylinux (1.0.0-2) unstable; urgency=medium
+
+  * Rust-versie van DaisyLinux: de DAISY-kern, bibliotheek, audio-afspeelengine,
+    downloadbeheer en browserlogica zijn omgezet naar de crate daisy-core en de
+    Qt 6/QML-interface gebruikt een CXX-Qt/Rust-backend.
+  * De runtime gebruikt officiële Qt 6.10.2 (inclusief WebEngine) en bundelt
+    de benodigde QML-modules in /usr/lib/daisylinux/qml; de launcher zet
+    QML_IMPORT_PATH daarop.
+  * Audio gebruikt ffmpeg/ffprobe en HTTPS-downloads gebruiken curl; deze zijn
+    als pakketafhankelijkheden opgenomen. De vroegere gebundelde FFmpeg- en
+    libarchive-bibliotheken zijn niet langer nodig.
+
+ -- Simon de Waal <simondewaal1980@users.noreply.github.com>  Sat, 26 Dec 2026 23:30:00 +0100
+
 daisylinux (1.0.0-1) unstable; urgency=medium
 
   * Versie 1.0.0: alle stabiliteits- en afspeelverbeteringen uit de vorige

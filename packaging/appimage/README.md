@@ -1,18 +1,26 @@
+> **Rust-versie:** sinds de omzetting naar Rust bouwt het project met
+> `cargo build --release --bin daisyplayer` (uitvoer: `target/release/daisyplayer`).
+> De onderstaande scripts gebruiken Cargo in plaats van CMake en bundelen Qt QML-modules.
+> De draagbare runtime en Flatpak vereisen daarnaast een Rust-toolchain en de
+> hulpprogramma's `ffmpeg`, `ffprobe` en `curl`.
+
 # AppImage-verpakking
 
-`build-appimage.sh` bouwt een zelfstandige x86_64-AppImage van DaisyLinux. De
-AppImage bevat de applicatie, de gebruikte Qt 6-bibliotheken en -plugins, FFmpeg,
-libarchive, QtWebEngineProcess met resources/locales en de benodigde NSS-modules.
+`build-appimage.sh` bouwt een zelfstandige x86_64-AppImage van de Rust/Qt 6 QML-versie
+van DaisyLinux. De AppImage bevat de applicatie, de gebruikte Qt 6-bibliotheken, QML-modules
+en -plugins, QtWebEngineProcess met resources/locales en de benodigde NSS-modules.
+De Rust-versie gebruikt `ffmpeg`/`ffprobe` en `curl` uit `PATH`; deze moeten op het
+hostsysteem aanwezig zijn (zoals gebruikelijk op Debian/Ubuntu-desktops).
 De AppImage heeft geen installatierechten nodig en laat `~/.local/share/DaisyLinux`
 en `~/.cache/DaisyLinux` ongemoeid bij het starten zelf.
 
 Er zijn twee bouwroutes:
 
 1. **Draagbare runtime (route voor de release).** De runtime wordt gebouwd in
-   Ubuntu 22.04 met de officiële Qt 6.8.3-binaries, FFmpeg 7.1.1 en libarchive 3.8.5
+   Ubuntu 22.04 met de officiële Qt 6.10.2-binaries en een vaste Rust-toolchain
    (zie [`../deb/README.md`](../deb/README.md)). Daarna verpakt
    `build-appimage.sh --runtime MAP` deze runtime als AppImage. De release-Asset
-   `DaisyLinux-1.0.0-x86_64.AppImage` (circa 148 MB) is zo gebouwd en gebruikt
+   `DaisyLinux-1.0.0-x86_64.AppImage` is zo gebouwd en gebruikt
    dezelfde runtime als het `.deb`-pakket.
 2. **Hostroute (standaard).** Zonder `--runtime` bouwt of hergebruikt het script
    `daisyplayer` uit de bronmap en bundelt het de Qt-installatie van de bouwhost.
@@ -69,8 +77,7 @@ Benodigd naast de gewone bouwafhankelijkheden uit de hoofd-README:
 
 ```bash
 # 1. Gewone Release-build (of gebruik een bestaande buildmap)
-cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DDAISY_BUILD_TESTS=OFF
-cmake --build build
+cargo build --release --locked --bin daisyplayer
 
 # 2. AppImage bouwen; appimagetool en patchelf staan in PATH
 packaging/appimage/build-appimage.sh
@@ -103,28 +110,22 @@ Bij `--runtime` slaat het script de stappen 1, 3 en 4 over: de runtime wordt ong
 in de AppDir geplaatst en met `AppRun`, desktopbestand en pictogrammen verpakt.
 
 `AppRun` zet `LD_LIBRARY_PATH`, `QT_PLUGIN_PATH`, `QT_QPA_PLATFORM_PLUGIN_PATH`,
-`QTWEBENGINEPROCESS_PATH`, `QTWEBENGINE_RESOURCES_PATH` en
+`QML_IMPORT_PATH`, `QTWEBENGINEPROCESS_PATH`, `QTWEBENGINE_RESOURCES_PATH` en
 `QTWEBENGINE_LOCALES_PATH` naar de mappen in de AppImage en start daarna
 `usr/bin/daisyplayer`. De applicatie zelf schakelt de Chromium-sandbox niet uit.
 
 ## Geverifieerd
 
-De release-AppImage (`DaisyLinux-1.0.0-x86_64.AppImage`, circa 148 MB) is op
-23 december 2026 gebouwd met `build-appimage.sh --runtime` uit de draagbare runtime
-(Qt 6.8.3, FFmpeg 7.1.1, libarchive 3.8.5, gebouwd op Ubuntu 22.04) en getest op
-Ubuntu 26.04 x86_64 (KDE, Wayland-sessie):
+De Rust-AppImage (`DaisyLinux-1.0.0-x86_64.AppImage`, circa 144 MB) is op 26 december
+2026 gebouwd met `build-appimage.sh --runtime` uit de draagbare runtime (Qt 6.10.2,
+Rust 1.99.1, gebouwd op Ubuntu 22.04) en getest op Ubuntu 26.04 x86_64:
 
-- `--version` en `--help` via zowel de FUSE-mount als `--appimage-extract-and-run`;
-- starten in de echte Wayland-sessie: gebruikt de meegeleverde Wayland-plugin en
-  Wayland-EGL met GPU-versnelling (`Chromium GL Backend: desktop`, `Using EGL: yes`);
-- starten onder XCB (`QT_QPA_PLATFORM=xcb`) met GLX (`Using GLX: yes`);
-- de volledige `test_gui`-suite (15 testfuncties, inclusief donkere modus, tijdsprong,
-  slaaptimer, automatische/handmatige bladwijzers, covers, dialogen en de echte
-  WebEngine-startpagina en download) tegen dezelfde runtime: geslaagd in de echte
-  Wayland-sessie, onder XCB en offscreen;
-- dezelfde runtime is als `.deb` geïnstalleerd en getest in schone Debian 12/13- en
-  Ubuntu 22.04/24.04/26.04-containers (zie [`../deb/README.md`](../deb/README.md));
-- geen onresolveerbare bibliotheekafhankelijkheden in de runtime.
+- `--version` en `--help` direct en via `--appimage-extract-and-run`;
+- de headless GUI-rooktest (offscreen, inclusief import van een DAISY 2.02-ZIP, lezer,
+  afspelen tot het einde, automatische bladwijzers, lezermetadata, WebEngine en
+  `ffmpeg`/`ffprobe`-detectie) slaagde met `rc=0`;
+- geen onresolveerbare bibliotheekafhankelijkheden in de runtime; dezelfde runtime is
+  ook als `.deb` verpakt (zie [`../deb/README.md`](../deb/README.md)).
 
 ## Beperkingen
 
@@ -133,14 +134,14 @@ Ubuntu 26.04 x86_64 (KDE, Wayland-sessie):
   oudere glibc moet in die distributie (of een container met een passende toolchain)
   opnieuw worden gebouwd.
 - **Hostbibliotheken:** zoals bij AppImage gebruikelijk komen glibc, `libstdc++`,
-  `libgcc_s`, OpenGL/EGL/GBM en Mesa, en de Wayland-bibliotheken van het hostsysteem.
-  De GPU-stack moet op de host werken; dit is getest op Ubuntu 26.04, niet op iedere
-  GPU/drivercombinatie of desktopomgeving.
+  `libgcc_s`, OpenGL/EGL/GBM en Mesa, de Wayland-bibliotheken en `libasound` van het
+  hostsysteem. De GPU-stack moet op de host werken; dit is getest op Ubuntu 26.04, niet
+  op iedere GPU/drivercombinatie of desktopomgeving.
 - **Hostroute:** de standaardroute zonder `--runtime` gebruikt de Qt- en glibc-versie
   van de bouwhost; het resultaat is dan alleen bruikbaar op systemen met een minstens
   even nieuwe glibc.
 - **Geen ingebouwde updates:** er is geen update-informatie (`-u`) ingebed en er wordt
   geen `.zsync`-bestand gemaakt.
 - **Audiohardware en externe accounts:** dezelfde grenzen als in `docs/status.md`
-  gelden; in de AppImage zijn dezelfde FFmpeg- en Qt-bibliotheken getest als in de
-  ontwikkelbuild.
+  gelden; audio gebruikt de `ffmpeg`/`ffprobe` van het hostsysteem en de Qt-runtime is
+  dezelfde als in het `.deb`-pakket.

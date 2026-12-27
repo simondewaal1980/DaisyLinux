@@ -1,3 +1,9 @@
+> **Rust-versie:** sinds de omzetting naar Rust bouwt het project met
+> `cargo build --release --bin daisyplayer` (uitvoer: `target/release/daisyplayer`).
+> De onderstaande scripts gebruiken Cargo in plaats van CMake en bundelen Qt QML-modules.
+> De draagbare runtime en Flatpak vereisen daarnaast een Rust-toolchain en de
+> hulpprogramma's `ffmpeg`, `ffprobe` en `curl`.
+
 # Flatpak-verpakking
 
 `nl.daisylinux.DaisyLinux.yml` bouwt DaisyLinux tegen de KDE Qt6-runtime

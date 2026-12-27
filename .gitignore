@@ -1,23 +1,24 @@
+# Rust build output
+/target/
+**/*.rs.bk
+
 # Build directories
 /build/
 /build-*/
-/cmake-build-*/
 /dist/
 /.cache/
-/compile_commands.json
 
 # Local environment workarounds (not part of the project sources)
 /.local-deps/
 /tmp/
+/aqtinstall.log
 
 # Qt / IDE
 *.user
 *.autosave
-*.o
-*.a
-*.so
 CMakeLists.txt.user
 .qtcreator/
+**/.qmlls.ini
 
 # Test output
 /Testing/

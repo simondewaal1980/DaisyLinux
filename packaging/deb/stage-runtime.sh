@@ -14,19 +14,16 @@
 # waarin de applicatie, Qt, FFmpeg en libarchive zijn gebouwd.
 #
 # Omgevingsvariabelen:
-#   QT_DIR            Qt-installatie met lib/, libexec/, plugins/, resources/ en
-#                     translations/qtwebengine_locales/ (standaard: /opt/qt)
-#   FFMPEG_PREFIX     Installatieprefix van de gebouwde FFmpeg (standaard: /work/ffmpeg-install)
-#   LIBARCHIVE_PREFIX Installatieprefix van de gebouwde libarchive (standaard: /work/libarchive-install)
-#   APP_BINARY        Gebouwde daisyplayer (standaard: /work/build/daisyplayer)
+#   QT_DIR            Qt-installatie met lib/, qml/, libexec/, plugins/,
+#                     resources/ en translations/qtwebengine_locales/
+#                     (standaard: /opt/qt, officieel Qt 6.10.2)
+#   APP_BINARY        Gebouwde daisyplayer (standaard: /work/target/release/daisyplayer)
 #   RUNTIME           Uitvoermap (standaard: /work/runtime)
 #   PATCHELF/STRIP    Te gebruiken hulpmiddelen (standaard uit PATH)
 set -Eeuo pipefail
 
 QT_DIR=${QT_DIR:-/opt/qt}
-FFMPEG_PREFIX=${FFMPEG_PREFIX:-/work/ffmpeg-install}
-LIBARCHIVE_PREFIX=${LIBARCHIVE_PREFIX:-/work/libarchive-install}
-APP_BINARY=${APP_BINARY:-/work/build/daisyplayer}
+APP_BINARY=${APP_BINARY:-/work/target/release/daisyplayer}
 RUNTIME=${RUNTIME:-/work/runtime}
 PATCHELF=${PATCHELF:-patchelf}
 STRIP=${STRIP:-strip}
@@ -43,10 +40,22 @@ log "Runtime voorbereiden: $RUNTIME"
 rm -rf "$RUNTIME"
 mkdir -p "$RUNTIME/usr/bin" "$RUNTIME/usr/lib" "$RUNTIME/usr/libexec" \
     "$RUNTIME/usr/plugins" "$RUNTIME/usr/resources" \
-    "$RUNTIME/usr/translations/qtwebengine_locales"
+    "$RUNTIME/usr/translations/qtwebengine_locales" "$RUNTIME/usr/qml"
 
 install -m 0755 "$APP_BINARY" "$RUNTIME/usr/bin/daisyplayer"
 install -m 0755 "$QT_DIR/libexec/QtWebEngineProcess" "$RUNTIME/usr/libexec/QtWebEngineProcess"
+if [[ -d "$QT_DIR/qml" ]]; then
+    # Alleen de QML-modules die de QML-interface en QtWebEngine daadwerkelijk
+    # gebruiken; zo blijven ongebruikte modules (QtQuick3D, QtMultimedia) en
+    # hun extra bibliotheekafhankelijkheden buiten de bundel.
+    for qml_module in QML Qt QtCore QtNetwork QtQml QtQuick QtWebChannel QtWebEngine QtPositioning; do
+        if [[ -d "$QT_DIR/qml/$qml_module" ]]; then
+            cp -a "$QT_DIR/qml/$qml_module" "$RUNTIME/usr/qml/"
+        fi
+    done
+else
+    log "Waarschuwing: Qt QML-modules niet gevonden in $QT_DIR/qml"
+fi
 
 copy_plugin() {
     local rel=$1
@@ -77,10 +86,15 @@ copy_plugin_group_glob() {
     ((found)) || die "Geen plugins gevonden in: $QT_DIR/plugins/$group"
 }
 
-# Platformplugins: X11, Wayland (officiële Qt gebruikt -generic/-egl), offscreen.
+# Platformplugins: X11, Wayland (Qt 6.10 gebruikt libqwayland.so; oudere
+# Qt-versies gebruikten -generic/-egl), offscreen en minimal.
 copy_plugin "platforms/libqxcb.so"
-copy_plugin "platforms/libqwayland-generic.so"
-copy_plugin "platforms/libqwayland-egl.so"
+if [[ -f "$QT_DIR/plugins/platforms/libqwayland.so" ]]; then
+    copy_plugin "platforms/libqwayland.so"
+else
+    copy_plugin "platforms/libqwayland-generic.so"
+    copy_plugin "platforms/libqwayland-egl.so"
+fi
 copy_plugin "platforms/libqoffscreen.so"
 copy_plugin "platforms/libqminimal.so"
 copy_plugin_group_glob "xcbglintegrations"
@@ -108,9 +122,9 @@ for optional_image_plugin in libqicns.so libqmng.so libqtga.so libqtiff.so libqw
     copy_optional_plugin "imageformats/$optional_image_plugin"
 done
 
-# Catalogus, audio en netwerk.
+# Catalogus en netwerk. De Rust-versie decodeert audio via de ffmpeg-CLI en
+# gebruikt Qt Multimedia niet, dus de multimediaplugin blijft buiten de bundel.
 copy_plugin "sqldrivers/libqsqlite.so"
-copy_plugin "multimedia/libffmpegmediaplugin.so"
 copy_plugin "tls/libqopensslbackend.so"
 copy_optional_plugin "tls/libqcertonlybackend.so"
 
@@ -149,6 +163,11 @@ add_excluded \
     libdrm.so.2 libdrm_amdgpu.so.1 libdrm_intel.so.1 libdrm_nouveau.so.2 \
     libdrm_radeon.so.1 libgbm.so.1 libvulkan.so.1
 
+# ALSA komt van het systeem: libasound laadt dynamisch hostplugins
+# (libasound_module_pcm_pipewire.so enzovoort) die bij de systeemversie horen.
+add_excluded \
+    libasound.so.2 libjack.so.0 libpipewire-0.3.so.0
+
 # C/C++-runtime en Wayland-bibliotheken komen van het systeem. De host-GPU-
 # stack (Mesa/EGL/GLX) is tegen de libstdc++ en libwayland van de distributie
 # gebouwd; een oudere meegebundelde kopie kan het laden van EGL/GLX breken.
@@ -163,7 +182,7 @@ NSS_DIR=""
 queue=( "$RUNTIME/usr/bin/daisyplayer" "$RUNTIME/usr/libexec/QtWebEngineProcess" )
 while IFS= read -r -d '' plugin; do
     queue+=( "$plugin" )
-done < <(find "$RUNTIME/usr/plugins" -type f -name '*.so' -print0)
+done < <(find "$RUNTIME/usr/plugins" "$RUNTIME/usr/qml" -type f -name '*.so' -print0)
 queue_index=0
 
 add_library() {
@@ -184,10 +203,7 @@ collect_dependencies() {
         elf=${queue[$queue_index]}
         queue_index=$((queue_index + 1))
 
-        local search_path="$FFMPEG_PREFIX/lib:$QT_DIR/lib"
-        if [[ -d "$LIBARCHIVE_PREFIX/lib" ]]; then
-            search_path="$FFMPEG_PREFIX/lib:$LIBARCHIVE_PREFIX/lib:$QT_DIR/lib"
-        fi
+        local search_path="$QT_DIR/lib"
         if ! ldd_output=$(LC_ALL=C LD_LIBRARY_PATH="$search_path" ldd "$elf" 2>&1); then
             die "ldd mislukte voor $elf: $ldd_output"
         fi
@@ -287,6 +303,21 @@ while IFS= read -r -d '' plugin; do
     "$STRIP" --strip-unneeded "$plugin" 2>/dev/null || true
 done < <(find "$RUNTIME/usr/plugins" -type f -name '*.so' -print0)
 
+# QML-plugins staan dieper in usr/qml; de launcher zet LD_LIBRARY_PATH al op
+# usr/lib, maar een relatieve RPATH maakt de runtime ook zonder launcher bruikbaar.
+if [[ -d "$RUNTIME/usr/qml" ]]; then
+    while IFS= read -r -d '' qml_plugin; do
+        dir=$(dirname -- "${qml_plugin#"$RUNTIME/usr/qml/"}")
+        up="../" # van usr/qml/ naar usr/
+        while [[ "$dir" != "." && "$dir" != "/" ]]; do
+            up="../$up"
+            dir=$(dirname -- "$dir")
+        done
+        "$PATCHELF" --set-rpath "\$ORIGIN/${up}lib" "$qml_plugin"
+        "$STRIP" --strip-unneeded "$qml_plugin" 2>/dev/null || true
+    done < <(find "$RUNTIME/usr/qml" -type f -name '*.so' -print0)
+fi
+
 # ---------------------------------------------------------------------------
 # Controle: niets mag ontbreken
 # ---------------------------------------------------------------------------
@@ -298,7 +329,8 @@ while IFS= read -r -d '' elf; do
         printf '%s\n' "$missing" | sed "s|^|[runtime] ontbreekt voor $(basename "$elf"): |" >&2
         check_failed=1
     fi
-done < <(find "$RUNTIME/usr/bin" "$RUNTIME/usr/libexec" "$RUNTIME/usr/plugins" "$RUNTIME/usr/lib" \
+done < <(find "$RUNTIME/usr/bin" "$RUNTIME/usr/libexec" "$RUNTIME/usr/plugins" \
+    "$RUNTIME/usr/qml" "$RUNTIME/usr/lib" \
     -type f \( -name 'daisyplayer' -o -name 'QtWebEngineProcess' -o -name '*.so*' \) -print0)
 ((check_failed == 0)) || die "De runtime bevat niet-resolveerbare bibliotheekafhankelijkheden."
 

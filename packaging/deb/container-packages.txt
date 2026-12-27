@@ -1,7 +1,10 @@
 # Bouwafhankelijkheden voor de draagbare Debian/Ubuntu-runtime (Ubuntu 22.04).
 # Wordt door build-portable-deb.sh in de buildcontainer geïnstalleerd.
 build-essential
+ca-certificates
 cmake
+curl
+ffmpeg
 ninja-build
 pkg-config
 patchelf

@@ -1,0 +1,29 @@
+[package]
+name = "daisy-core"
+description = "DAISY 2.02 parsing, playback, library and browser core for DaisyLinux"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[lib]
+name = "daisy_core"
+path = "src/lib.rs"
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+chrono.workspace = true
+thiserror.workspace = true
+uuid.workspace = true
+blake3.workspace = true
+zip.workspace = true
+roxmltree.workspace = true
+image.workspace = true
+fontdue.workspace = true
+cpal.workspace = true
+rusqlite.workspace = true
+regex.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
