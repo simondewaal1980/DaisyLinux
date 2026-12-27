@@ -1,0 +1,9 @@
+# GitHub Linguist: documentatie en configuratiebestanden niet als
+# programmeertaal meetellen in de taalinformatie van de repository.
+*.md linguist-documentation
+docs/** linguist-documentation
+Cargo.lock linguist-generated
+packaging/deb/changelog linguist-documentation
+packaging/deb/copyright linguist-documentation
+packaging/deb/container-packages.txt linguist-documentation
+packaging/appimage/excludelist linguist-documentation
